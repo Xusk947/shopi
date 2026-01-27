@@ -20,6 +20,7 @@ type CreateProductParams struct {
 	Vendor      *string  `json:"vendor"`
 	ProductType *string  `json:"product_type"`
 	Tags        []string `json:"tags"`
+	ImageIDs    []string `json:"image_ids"`
 }
 
 type CreateProductResponse struct {
@@ -66,7 +67,13 @@ func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams
 		UpdatedAt:   now,
 	}
 
-	_, err = s.db.Exec(ctx, `
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to begin transaction")
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(ctx, `
 		INSERT INTO products (id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`, product.ID, product.ShopID, product.Title, product.Description, product.Slug, product.Status, product.Vendor, product.ProductType, product.Tags, product.CreatedAt, product.UpdatedAt)
@@ -74,6 +81,23 @@ func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to insert product")
 	}
+
+	for i, mediaID := range params.ImageIDs {
+		imageID, _ := uuid.NewV7()
+		_, err = tx.Exec(ctx, `
+			INSERT INTO product_media (id, product_id, media_id, position)
+			VALUES ($1, $2, $3, $4)
+		`, imageID.String(), product.ID, mediaID, i)
+		if err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to insert product media")
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to commit transaction")
+	}
+
+	product.ImageIDs = params.ImageIDs
 
 	return &CreateProductResponse{Product: product}, nil
 }
@@ -117,6 +141,7 @@ type UpdateProductParams struct {
 	Vendor      *string        `json:"vendor"`
 	ProductType *string        `json:"product_type"`
 	Tags        []string       `json:"tags"`
+	ImageIDs    []string       `json:"image_ids"`
 }
 
 // UpdateProduct updates an existing product.
@@ -167,7 +192,13 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, params *U
 
 	product.UpdatedAt = time.Now()
 
-	_, err = s.db.Exec(ctx, `
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to begin transaction")
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(ctx, `
 		UPDATE products
 		SET title = $2, description = $3, slug = $4, status = $5, vendor = $6, product_type = $7, tags = $8, updated_at = $9, published_at = $10
 		WHERE id = $1
@@ -175,6 +206,29 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, params *U
 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to update product")
+	}
+
+	if params.ImageIDs != nil {
+		_, err = tx.Exec(ctx, `DELETE FROM product_media WHERE product_id = $1`, product.ID)
+		if err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to delete old product media")
+		}
+
+		for i, mediaID := range params.ImageIDs {
+			imageID, _ := uuid.NewV7()
+			_, err = tx.Exec(ctx, `
+				INSERT INTO product_media (id, product_id, media_id, position)
+				VALUES ($1, $2, $3, $4)
+			`, imageID.String(), product.ID, mediaID, i)
+			if err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to insert product media")
+			}
+		}
+		product.ImageIDs = params.ImageIDs
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to commit transaction")
 	}
 
 	return product, nil

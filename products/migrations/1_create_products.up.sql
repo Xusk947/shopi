@@ -97,7 +97,19 @@ CREATE INDEX idx_product_media_media_id ON product_media(media_id);
 CREATE TABLE variant_media (
     variant_id UUID NOT NULL REFERENCES product_variants(id) ON DELETE CASCADE,
     media_id UUID NOT NULL,  -- Reference to media service file
-    PRIMARY KEY (variant_id)
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (variant_id, media_id)
 );
 
 CREATE INDEX idx_variant_media_media_id ON variant_media(media_id);
+
+-- Option Value Media References (e.g., swatches or specific images for a color)
+CREATE TABLE option_value_media (
+    option_value_id UUID NOT NULL REFERENCES product_option_values(id) ON DELETE CASCADE,
+    media_id UUID NOT NULL,  -- Reference to media service file
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (option_value_id, media_id)
+);
+
+CREATE INDEX idx_option_value_media_option_value_id ON option_value_media(option_value_id);
+CREATE INDEX idx_option_value_media_media_id ON option_value_media(media_id);

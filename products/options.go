@@ -10,11 +10,16 @@ import (
 	"github.com/google/uuid"
 )
 
+type CreateOptionValueParams struct {
+	Value    string   `json:"value"`
+	ImageIDs []string `json:"image_ids"`
+}
+
 type CreateOptionParams struct {
-	ProductID string   `json:"product_id"`
-	Name      string   `json:"name"`
-	Position  int      `json:"position"`
-	Values    []string `json:"values"`
+	ProductID string                    `json:"product_id"`
+	Name      string                    `json:"name"`
+	Position  int                       `json:"position"`
+	Values    []CreateOptionValueParams `json:"values"`
 }
 
 type CreateOptionResponse struct {
@@ -63,7 +68,7 @@ func (s *Service) CreateOption(ctx context.Context, productID string, params *Cr
 		return nil, errs.WrapCode(err, errs.Internal, "failed to insert option")
 	}
 
-	for i, value := range params.Values {
+	for i, vParam := range params.Values {
 		valueID, err := uuid.NewV7()
 		if err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to generate option value id")
@@ -72,7 +77,7 @@ func (s *Service) CreateOption(ctx context.Context, productID string, params *Cr
 		optionValue := ProductOptionValue{
 			ID:       valueID.String(),
 			OptionID: option.ID,
-			Value:    value,
+			Value:    vParam.Value,
 			Position: i,
 		}
 
@@ -85,6 +90,17 @@ func (s *Service) CreateOption(ctx context.Context, productID string, params *Cr
 			return nil, errs.WrapCode(err, errs.Internal, "failed to insert option value")
 		}
 
+		for j, mediaID := range vParam.ImageIDs {
+			_, err = tx.Exec(ctx, `
+				INSERT INTO option_value_media (option_value_id, media_id, position)
+				VALUES ($1, $2, $3)
+			`, optionValue.ID, mediaID, j)
+			if err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to insert option value media")
+			}
+		}
+		optionValue.ImageIDs = vParam.ImageIDs
+
 		option.Values = append(option.Values, optionValue)
 	}
 
@@ -96,9 +112,9 @@ func (s *Service) CreateOption(ctx context.Context, productID string, params *Cr
 }
 
 type UpdateOptionParams struct {
-	Name     *string  `json:"name"`
-	Position *int     `json:"position"`
-	Values   []string `json:"values"`
+	Name     *string                   `json:"name"`
+	Position *int                      `json:"position"`
+	Values   []CreateOptionValueParams `json:"values"`
 }
 
 // UpdateOption updates an existing product option.
@@ -150,7 +166,7 @@ func (s *Service) UpdateOption(ctx context.Context, optionID string, params *Upd
 
 		now := time.Now()
 		option.Values = nil
-		for i, value := range params.Values {
+		for i, vParam := range params.Values {
 			valueID, err := uuid.NewV7()
 			if err != nil {
 				return nil, errs.WrapCode(err, errs.Internal, "failed to generate option value id")
@@ -159,7 +175,7 @@ func (s *Service) UpdateOption(ctx context.Context, optionID string, params *Upd
 			optionValue := ProductOptionValue{
 				ID:       valueID.String(),
 				OptionID: option.ID,
-				Value:    value,
+				Value:    vParam.Value,
 				Position: i,
 			}
 
@@ -171,6 +187,17 @@ func (s *Service) UpdateOption(ctx context.Context, optionID string, params *Upd
 			if err != nil {
 				return nil, errs.WrapCode(err, errs.Internal, "failed to insert option value")
 			}
+
+			for j, mediaID := range vParam.ImageIDs {
+				_, err = tx.Exec(ctx, `
+					INSERT INTO option_value_media (option_value_id, media_id, position)
+					VALUES ($1, $2, $3)
+				`, optionValue.ID, mediaID, j)
+				if err != nil {
+					return nil, errs.WrapCode(err, errs.Internal, "failed to insert option value media")
+				}
+			}
+			optionValue.ImageIDs = vParam.ImageIDs
 
 			option.Values = append(option.Values, optionValue)
 		}
@@ -253,6 +280,12 @@ func (s *Service) getOptionValues(ctx context.Context, optionID string) ([]Produ
 		if err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to scan option value")
 		}
+
+		v.ImageIDs, err = s.getOptionValueImageIDs(ctx, v.ID)
+		if err != nil {
+			return nil, err
+		}
+
 		values = append(values, v)
 	}
 

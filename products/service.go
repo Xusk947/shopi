@@ -56,10 +56,11 @@ type ProductOption struct {
 }
 
 type ProductOptionValue struct {
-	ID       string `json:"id"`
-	OptionID string `json:"option_id"`
-	Value    string `json:"value"`
-	Position int    `json:"position"`
+	ID       string   `json:"id"`
+	OptionID string   `json:"option_id"`
+	Value    string   `json:"value"`
+	Position int      `json:"position"`
+	ImageIDs []string `json:"image_ids,omitempty"` // References to media service
 }
 
 type ProductVariant struct {
@@ -81,5 +82,5 @@ type ProductVariant struct {
 	UpdatedAt         time.Time `json:"updated_at"`
 
 	OptionValues []ProductOptionValue `json:"option_values,omitempty"`
-	ImageID      *string              `json:"image_id,omitempty"` // Reference to media service
+	ImageIDs     []string             `json:"image_ids,omitempty"` // References to media service
 }

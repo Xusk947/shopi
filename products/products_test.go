@@ -43,7 +43,12 @@ func TestProductsCRUD(t *testing.T) {
 			ProductID: productID,
 			Name:      "Size",
 			Position:  0,
-			Values:    []string{"S", "M", "L", "XL"},
+			Values: []CreateOptionValueParams{
+				{Value: "S"},
+				{Value: "M"},
+				{Value: "L"},
+				{Value: "XL"},
+			},
 		})
 		require.NoError(t, err)
 		require.NotNil(t, resp.Option)

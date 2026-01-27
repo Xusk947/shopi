@@ -25,6 +25,7 @@ type CreateVariantParams struct {
 	IsTaxable         bool     `json:"is_taxable"`
 	Position          int      `json:"position"`
 	OptionValueIDs    []string `json:"option_value_ids"`
+	ImageIDs          []string `json:"image_ids"`
 }
 
 type CreateVariantResponse struct {
@@ -100,6 +101,17 @@ func (s *Service) CreateVariant(ctx context.Context, productID string, params *C
 		}
 	}
 
+	for i, mediaID := range params.ImageIDs {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO variant_media (variant_id, media_id, position)
+			VALUES ($1, $2, $3)
+		`, variant.ID, mediaID, i)
+
+		if err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to link variant to media")
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to commit transaction")
 	}
@@ -108,6 +120,8 @@ func (s *Service) CreateVariant(ctx context.Context, productID string, params *C
 	if err != nil {
 		return nil, err
 	}
+
+	variant.ImageIDs = params.ImageIDs
 
 	return &CreateVariantResponse{Variant: variant}, nil
 }
@@ -126,6 +140,7 @@ type UpdateVariantParams struct {
 	IsTaxable         *bool    `json:"is_taxable"`
 	Position          *int     `json:"position"`
 	OptionValueIDs    []string `json:"option_value_ids"`
+	ImageIDs          []string `json:"image_ids"`
 }
 
 // UpdateVariant updates an existing variant.
@@ -214,11 +229,34 @@ func (s *Service) UpdateVariant(ctx context.Context, variantID string, params *U
 		}
 	}
 
+	if params.ImageIDs != nil {
+		_, err = tx.Exec(ctx, `DELETE FROM variant_media WHERE variant_id = $1`, variant.ID)
+		if err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to delete old variant media")
+		}
+
+		for i, mediaID := range params.ImageIDs {
+			_, err = tx.Exec(ctx, `
+				INSERT INTO variant_media (variant_id, media_id, position)
+				VALUES ($1, $2, $3)
+			`, variant.ID, mediaID, i)
+
+			if err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to link variant to media")
+			}
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to commit transaction")
 	}
 
 	variant.OptionValues, err = s.getVariantOptionValues(ctx, variant.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	variant.ImageIDs, err = s.getVariantImageIDs(ctx, variant.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +326,7 @@ func (s *Service) getProductVariants(ctx context.Context, productID string) ([]P
 			return nil, err
 		}
 
-		v.ImageID, err = s.getVariantImageID(ctx, v.ID)
+		v.ImageIDs, err = s.getVariantImageIDs(ctx, v.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -319,6 +357,12 @@ func (s *Service) getVariantOptionValues(ctx context.Context, variantID string) 
 		if err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to scan option value")
 		}
+
+		v.ImageIDs, err = s.getOptionValueImageIDs(ctx, v.ID)
+		if err != nil {
+			return nil, err
+		}
+
 		values = append(values, v)
 	}
 
