@@ -1,0 +1,74 @@
+{
+  "HomePage": {
+    "title": "Welcome to Shopi",
+    "description": "Your modern e-commerce platform"
+  },
+  "ShopManage": {
+    "backToDashboard": "Back to Dashboard",
+    "manageProducts": "Manage your products",
+    "createProduct": "Create Product",
+    "noProducts": "No products yet",
+    "noProductsDescription": "Create your first product to start selling.",
+    "createFirstProduct": "Create Your First Product",
+    "shopNotFound": "Shop not found",
+    "loadError": "Failed to load shop",
+    "newProductTitle": "New Product",
+    "productCreated": "Product created!",
+    "createProductError": "Failed to create product",
+    "noDescription": "No description"
+  },
+  "ProductEdit": {
+    "backToShop": "Back to Shop",
+    "editProduct": "Edit Product",
+    "editDescription": "Update your product details",
+    "save": "Save Changes",
+    "productDetails": "Product Details",
+    "titleLabel": "Product Title",
+    "titlePlaceholder": "Enter product title",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Describe your product...",
+    "vendorLabel": "Vendor",
+    "vendorPlaceholder": "Brand or manufacturer",
+    "typeLabel": "Product Type",
+    "typePlaceholder": "e.g., Electronics, Clothing",
+    "moreFeaturesComing": "More features like variants and pricing coming soon!",
+    "loadError": "Failed to load product",
+    "saveSuccess": "Product saved successfully!",
+    "saveError": "Failed to save product",
+    "images": "Product Images",
+    "imageDeleted": "Image deleted",
+    "imageDeleteError": "Failed to delete image"
+  },
+  "Dashboard": {
+    "title": "Your Shops",
+    "description": "Manage your e-commerce stores",
+    "createShop": "Create Shop",
+    "noShopsTitle": "No shops yet",
+    "noShopsDescription": "Create your first shop to start selling your products online.",
+    "createFirstShop": "Create Your First Shop",
+    "manageShop": "Manage Shop",
+    "createDialog": {
+      "title": "Create New Shop",
+      "description": "Enter the name for your new store.",
+      "nameLabel": "Shop Name",
+      "namePlaceholder": "My Awesome Store",
+      "createButton": "Create"
+    },
+    "editDialog": {
+      "title": "Edit Shop",
+      "description": "Update your shop name.",
+      "nameLabel": "Shop Name",
+      "saveButton": "Save Changes"
+    },
+    "deleteConfirm": "Are you sure you want to delete this shop?",
+    "toast": {
+      "createSuccess": "Shop created!",
+      "createError": "Failed to create shop",
+      "updateSuccess": "Shop updated!",
+      "updateError": "Failed to update shop",
+      "deleteSuccess": "Shop deleted",
+      "deleteError": "Failed to delete shop",
+      "loadError": "Failed to load shops"
+    }
+  }
+}

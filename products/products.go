@@ -340,21 +340,21 @@ func (s *Service) getProductByID(ctx context.Context, productID string) (*Produc
 }
 
 func (s *Service) ensureUniqueProductSlug(ctx context.Context, shopID, baseSlug string) (string, error) {
-	currentSlug := baseSlug
-	suffix := 1
-
-	for {
-		var exists bool
-		err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE shop_id = $1 AND slug = $2)`, shopID, currentSlug).Scan(&exists)
-		if err != nil {
-			return "", err
-		}
-
-		if !exists {
-			return currentSlug, nil
-		}
-
-		currentSlug = fmt.Sprintf("%s-%d", baseSlug, suffix)
-		suffix++
+	// First try the base slug
+	var exists bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE shop_id = $1 AND slug = $2)`, shopID, baseSlug).Scan(&exists)
+	if err != nil {
+		return "", err
 	}
+
+	if !exists {
+		return baseSlug, nil
+	}
+
+	// If exists, append short UUID to guarantee uniqueness
+	// Using first 8 chars of UUID for readability while maintaining uniqueness
+	shortID := uuid.New().String()[:8]
+	uniqueSlug := fmt.Sprintf("%s-%s", baseSlug, shortID)
+
+	return uniqueSlug, nil
 }

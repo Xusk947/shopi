@@ -22,30 +22,46 @@ func initService() (*Service, error) {
 }
 
 type User struct {
-	ID               string    `json:"id"`
-	Email            *string   `json:"email"`
-	PhoneNumber      *string   `json:"phone_number"`
-	TelegramUsername *string   `json:"telegram_username"`
-	TelegramID       *int64    `json:"telegram_id"`
-	AvatarURL        *string   `json:"avatar_url"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Email         string    `json:"email"`
+	EmailVerified bool      `json:"email_verified"`
+	Image         *string   `json:"image"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-type AuthMethodType string
-
-const (
-	MethodPassword AuthMethodType = "password"
-	MethodGoogle   AuthMethodType = "google"
-	MethodOTP      AuthMethodType = "otp"
-	MethodTelegram AuthMethodType = "telegram"
-)
-
 type Session struct {
-	ID           string    `json:"id"`
-	UserID       string    `json:"user_id"`
-	Token        string    `json:"token"`
-	RefreshToken *string   `json:"refresh_token"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID        string    `json:"id"`
+	UserID    string    `json:"user_id"`
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+	IPAddress *string   `json:"ip_address"`
+	UserAgent *string   `json:"user_agent"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type Account struct {
+	ID                    string     `json:"id"`
+	UserID                string     `json:"user_id"`
+	AccountID             string     `json:"account_id"`
+	ProviderID            string     `json:"provider_id"`
+	AccessToken           *string    `json:"access_token"`
+	RefreshToken          *string    `json:"refresh_token"`
+	AccessTokenExpiresAt  *time.Time `json:"access_token_expires_at"`
+	RefreshTokenExpiresAt *time.Time `json:"refresh_token_expires_at"`
+	Scope                 *string    `json:"scope"`
+	Password              *string    `json:"password"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
+}
+
+type Verification struct {
+	ID         string    `json:"id"`
+	Identifier string    `json:"identifier"`
+	Value      string    `json:"value"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }

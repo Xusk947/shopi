@@ -1,6 +1,6 @@
 CREATE TABLE shops (
     id UUID PRIMARY KEY,
-    user_id UUID NOT NULL,
+    user_id TEXT NOT NULL,
     name TEXT NOT NULL,
     slug TEXT NOT NULL UNIQUE,
     description TEXT,

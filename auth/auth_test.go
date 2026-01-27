@@ -26,7 +26,7 @@ func TestAuth(t *testing.T) {
 		})
 		assert.NoError(t, err)
 		assert.NotNil(t, resp)
-		assert.Equal(t, email, *resp.User.Email)
+		assert.Equal(t, email, resp.User.Email)
 		assert.NotEmpty(t, resp.Token)
 
 		// 2. Login
@@ -36,7 +36,7 @@ func TestAuth(t *testing.T) {
 		})
 		assert.NoError(t, err)
 		assert.NotNil(t, loginResp)
-		assert.Equal(t, email, *loginResp.User.Email)
+		assert.Equal(t, email, loginResp.User.Email)
 		assert.NotEmpty(t, loginResp.Token)
 
 		// 3. Test Me endpoint (requires auth)
@@ -50,13 +50,13 @@ func TestAuth(t *testing.T) {
 		et.OverrideAuthInfo(auth.UID(loginResp.User.ID), authData)
 		meResp, err := service.Me(ctx)
 		assert.NoError(t, err)
-		assert.Equal(t, email, *meResp.Email)
+		assert.Equal(t, email, meResp.Email)
 
 		// 4. Test AuthHandler
 		uid, validatedAuthData, err := service.AuthHandler(ctx, loginResp.Token)
 		assert.NoError(t, err)
 		assert.Equal(t, auth.UID(loginResp.User.ID), uid)
-		assert.Equal(t, email, *validatedAuthData.User.Email)
+		assert.Equal(t, email, validatedAuthData.User.Email)
 
 		// 5. Logout
 		err = service.Logout(ctx)

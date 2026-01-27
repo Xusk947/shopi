@@ -1,0 +1,186 @@
+"use client"
+
+import { useState, useRef } from "react"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { Upload, X, Loader2, Image as ImageIcon } from "lucide-react"
+import { toast } from "sonner"
+import Client, { Local } from "@/lib/client"
+import type { media } from "@/lib/client"
+
+type MediaFile = media.MediaFile
+
+interface ImageUploadProps {
+  shopId: string
+  token: string
+  onUploadComplete: (media: MediaFile) => void
+  maxSizeMB?: number
+}
+
+export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }: ImageUploadProps) {
+  const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const encoreClient = new Client(Local, { auth: token })
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select an image file')
+      return
+    }
+
+    // Validate file size
+    const maxSize = maxSizeMB * 1024 * 1024
+    if (file.size > maxSize) {
+      toast.error(`File size must be less than ${maxSizeMB}MB`)
+      return
+    }
+
+    await uploadFile(file)
+  }
+
+  const uploadFile = async (file: File) => {
+    setUploading(true)
+    setProgress(0)
+
+    try {
+      // Step 1: Get presigned upload URL
+      setProgress(10)
+      const uploadUrlResponse = await encoreClient.media.CreateUploadURL({
+        shop_id: shopId,
+        filename: file.name,
+        mime_type: file.type,
+        file_size: file.size
+      })
+
+      // Step 2: Upload file to S3 using presigned URL
+      setProgress(30)
+      const uploadResponse = await fetch(uploadUrlResponse.upload_url, {
+        method: 'PUT',
+        body: file,
+        headers: {
+          'Content-Type': file.type
+        }
+      })
+
+      if (!uploadResponse.ok) {
+        throw new Error('Failed to upload file to storage')
+      }
+
+      // Step 3: Complete upload and process image
+      setProgress(70)
+      const completeResponse = await encoreClient.media.CompleteUpload({
+        session_id: uploadUrlResponse.session_id,
+        alt_text: file.name
+      })
+
+      setProgress(100)
+      toast.success('Image uploaded successfully!')
+      onUploadComplete(completeResponse.media)
+
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    } catch (error) {
+      console.error('Upload error:', error)
+      toast.error('Failed to upload image')
+    } finally {
+      setUploading(false)
+      setProgress(0)
+    }
+  }
+
+  const handleClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  return (
+    <div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileSelect}
+        className="hidden"
+      />
+      
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleClick}
+        disabled={uploading}
+        className="w-full"
+      >
+        {uploading ? (
+          <>
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            Uploading {progress}%
+          </>
+        ) : (
+          <>
+            <Upload className="h-4 w-4 mr-2" />
+            Upload Image
+          </>
+        )}
+      </Button>
+    </div>
+  )
+}
+
+interface ImageGalleryProps {
+  images: MediaFile[]
+  onRemove: (mediaId: string) => void
+  cdnBaseUrl?: string
+}
+
+export function ImageGallery({ images, onRemove, cdnBaseUrl }: ImageGalleryProps) {
+  if (images.length === 0) {
+    return (
+      <Card className="p-8 text-center border-dashed">
+        <ImageIcon className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
+        <p className="text-sm text-muted-foreground">No images uploaded yet</p>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      {images.map((image) => (
+        <Card key={image.id} className="relative group overflow-hidden">
+          <div className="aspect-square relative">
+            <img
+              src={image.url || `${cdnBaseUrl || ''}/cdn/${image.id}`}
+              alt={image.alt_text || image.original_filename}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <Button
+                variant="destructive"
+                size="icon"
+                onClick={() => onRemove(image.id)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          <div className="p-2">
+            <p className="text-xs text-muted-foreground truncate">
+              {image.original_filename}
+            </p>
+            {image.width && image.height && (
+              <p className="text-xs text-muted-foreground">
+                {image.width} × {image.height}
+              </p>
+            )}
+          </div>
+        </Card>
+      ))}
+    </div>
+  )
+}

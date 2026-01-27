@@ -9,6 +9,7 @@ import (
 	"encore.app/auth/internal"
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -45,27 +46,28 @@ func (s *Service) Register(ctx context.Context, p *RegisterParams) (*AuthRespons
 		return nil, errs.WrapCode(err, errs.Internal, "failed to hash password")
 	}
 
-	var userID string
-	// Create user and auth method in a transaction
+	userID := uuid.New().String()
+	accountID := uuid.New().String()
+
+	// Create user and account in a transaction
 	tx, err := authDB.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
-	err = tx.QueryRow(ctx, `
-		INSERT INTO users (email)
-		VALUES ($1)
-		RETURNING id
-	`, p.Email).Scan(&userID)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO "user" (id, name, email)
+		VALUES ($1, $2, $3)
+	`, userID, p.Email, p.Email) // Using email as name for now
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.AlreadyExists, "user already exists")
 	}
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO auth_methods (user_id, method_type, method_data)
-		VALUES ($1, $2, $3)
-	`, userID, MethodPassword, hashedPassword)
+		INSERT INTO account (id, "userId", "accountId", "providerId", password)
+		VALUES ($1, $2, $3, $4, $5)
+	`, accountID, userID, userID, "credential", string(hashedPassword))
 	if err != nil {
 		return nil, err
 	}
@@ -87,14 +89,14 @@ type LoginParams struct {
 //encore:api public method=POST path=/auth/login
 func (s *Service) Login(ctx context.Context, p *LoginParams) (*AuthResponse, error) {
 	var userID string
-	var hashedPassword []byte
+	var hashedPassword string
 
 	err := authDB.QueryRow(ctx, `
-		SELECT u.id, am.method_data
-		FROM users u
-		JOIN auth_methods am ON u.id = am.user_id
-		WHERE u.email = $1 AND am.method_type = $2 AND am.is_active = true
-	`, p.Email, MethodPassword).Scan(&userID, &hashedPassword)
+		SELECT u.id, a.password
+		FROM "user" u
+		JOIN account a ON u.id = a."userId"
+		WHERE u.email = $1 AND a."providerId" = $2
+	`, p.Email, "credential").Scan(&userID, &hashedPassword)
 	if err != nil {
 		return nil, &errs.Error{
 			Code:    errs.Unauthenticated,
@@ -102,7 +104,7 @@ func (s *Service) Login(ctx context.Context, p *LoginParams) (*AuthResponse, err
 		}
 	}
 
-	if err := bcrypt.CompareHashAndPassword(hashedPassword, []byte(p.Password)); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(p.Password)); err != nil {
 		return nil, &errs.Error{
 			Code:    errs.Unauthenticated,
 			Message: "invalid email or password",
@@ -113,11 +115,8 @@ func (s *Service) Login(ctx context.Context, p *LoginParams) (*AuthResponse, err
 }
 
 func (s *Service) createSession(ctx context.Context, userID string) (*AuthResponse, error) {
+	sessionID := uuid.New().String()
 	token, err := generateRandomToken(32)
-	if err != nil {
-		return nil, err
-	}
-	refreshToken, err := generateRandomToken(32)
 	if err != nil {
 		return nil, err
 	}
@@ -125,9 +124,9 @@ func (s *Service) createSession(ctx context.Context, userID string) (*AuthRespon
 	expiresAt := time.Now().Add(24 * time.Hour)
 
 	_, err = authDB.Exec(ctx, `
-		INSERT INTO sessions (user_id, token, refresh_token, expires_at)
+		INSERT INTO session (id, "userId", token, "expiresAt")
 		VALUES ($1, $2, $3, $4)
-	`, userID, token, refreshToken, expiresAt)
+	`, sessionID, userID, token, expiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +138,7 @@ func (s *Service) createSession(ctx context.Context, userID string) (*AuthRespon
 
 	return &AuthResponse{
 		Token:        token,
-		RefreshToken: refreshToken,
+		RefreshToken: "", // Better Auth handles refresh tokens differently or via session rotation
 		User:         user,
 	}, nil
 }
@@ -147,10 +146,10 @@ func (s *Service) createSession(ctx context.Context, userID string) (*AuthRespon
 func (s *Service) GetUser(ctx context.Context, userID string) (*User, error) {
 	var u User
 	err := authDB.QueryRow(ctx, `
-		SELECT id, email, phone_number, telegram_username, telegram_id, avatar_url, created_at, updated_at
-		FROM users
+		SELECT id, name, email, "emailVerified", image, "createdAt", "updatedAt"
+		FROM "user"
 		WHERE id = $1
-	`, userID).Scan(&u.ID, &u.Email, &u.PhoneNumber, &u.TelegramUsername, &u.TelegramID, &u.AvatarURL, &u.CreatedAt, &u.UpdatedAt)
+	`, userID).Scan(&u.ID, &u.Name, &u.Email, &u.EmailVerified, &u.Image, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -210,29 +209,31 @@ func (s *Service) GoogleCallback(ctx context.Context, p *GoogleCallbackParams) (
 
 	var userID string
 	// Check if user exists by email
-	err = authDB.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, googleUser.Email).Scan(&userID)
+	err = authDB.QueryRow(ctx, `SELECT id FROM "user" WHERE email = $1`, googleUser.Email).Scan(&userID)
 
 	if err != nil {
 		// User doesn't exist, create one
+		userID = uuid.New().String()
+		accountID := uuid.New().String()
+
 		tx, err := authDB.Begin(ctx)
 		if err != nil {
 			return nil, err
 		}
 		defer tx.Rollback()
 
-		err = tx.QueryRow(ctx, `
-			INSERT INTO users (email, avatar_url)
-			VALUES ($1, $2)
-			RETURNING id
-		`, googleUser.Email, googleUser.Picture).Scan(&userID)
+		_, err = tx.Exec(ctx, `
+			INSERT INTO "user" (id, name, email, image, "emailVerified")
+			VALUES ($1, $2, $3, $4, true)
+		`, userID, googleUser.Name, googleUser.Email, googleUser.Picture)
 		if err != nil {
 			return nil, err
 		}
 
 		_, err = tx.Exec(ctx, `
-			INSERT INTO auth_methods (user_id, method_type, method_data)
-			VALUES ($1, $2, $3)
-		`, userID, MethodGoogle, []byte(googleUser.ID))
+			INSERT INTO account (id, "userId", "accountId", "providerId")
+			VALUES ($1, $2, $3, $4)
+		`, accountID, userID, googleUser.ID, "google")
 		if err != nil {
 			return nil, err
 		}
@@ -241,12 +242,13 @@ func (s *Service) GoogleCallback(ctx context.Context, p *GoogleCallbackParams) (
 			return nil, err
 		}
 	} else {
-		// User exists, ensure google auth method is linked
+		// User exists, ensure google account is linked
+		accountID := uuid.New().String()
 		_, err = authDB.Exec(ctx, `
-			INSERT INTO auth_methods (user_id, method_type, method_data)
-			VALUES ($1, $2, $3)
+			INSERT INTO account (id, "userId", "accountId", "providerId")
+			VALUES ($1, $2, $3, $4)
 			ON CONFLICT DO NOTHING
-		`, userID, MethodGoogle, []byte(googleUser.ID))
+		`, accountID, userID, googleUser.ID, "google")
 		if err != nil {
 			return nil, err
 		}
@@ -263,8 +265,8 @@ func (s *Service) AuthHandler(ctx context.Context, token string) (auth.UID, *Aut
 	var expiresAt time.Time
 
 	err := authDB.QueryRow(ctx, `
-		SELECT user_id, expires_at
-		FROM sessions
+		SELECT "userId", "expiresAt"
+		FROM session
 		WHERE token = $1
 	`, token).Scan(&userID, &expiresAt)
 	if err != nil {
@@ -316,7 +318,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	}
 
 	_, err := authDB.Exec(ctx, `
-		DELETE FROM sessions
+		DELETE FROM session
 		WHERE token = $1
 	`, data.Token)
 	return err

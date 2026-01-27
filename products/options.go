@@ -159,48 +159,92 @@ func (s *Service) UpdateOption(ctx context.Context, optionID string, params *Upd
 	}
 
 	if params.Values != nil {
-		_, err = tx.Exec(ctx, `DELETE FROM product_option_values WHERE option_id = $1`, option.ID)
+		// Get existing values
+		rows, err := tx.Query(ctx, `SELECT id, value FROM product_option_values WHERE option_id = $1`, option.ID)
 		if err != nil {
-			return nil, errs.WrapCode(err, errs.Internal, "failed to delete old option values")
+			return nil, errs.WrapCode(err, errs.Internal, "failed to query existing option values")
+		}
+		defer rows.Close()
+
+		existingValues := make(map[string]string) // value -> id
+		for rows.Next() {
+			var id, val string
+			if err := rows.Scan(&id, &val); err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to scan option value")
+			}
+			existingValues[val] = id
 		}
 
-		now := time.Now()
-		option.Values = nil
+		// Keep track of which IDs we are keeping
+		keepIDs := make(map[string]bool)
+		var newOptionValues []ProductOptionValue
+
 		for i, vParam := range params.Values {
-			valueID, err := uuid.NewV7()
-			if err != nil {
-				return nil, errs.WrapCode(err, errs.Internal, "failed to generate option value id")
+			var valueID string
+			if id, ok := existingValues[vParam.Value]; ok {
+				// Value exists, reuse ID and update position/images
+				valueID = id
+				_, err = tx.Exec(ctx, `
+					UPDATE product_option_values 
+					SET position = $2 
+					WHERE id = $1
+				`, valueID, i)
+			} else {
+				// Value is new, create new ID
+				idObj, err := uuid.NewV7()
+				if err != nil {
+					return nil, errs.WrapCode(err, errs.Internal, "failed to generate option value id")
+				}
+				valueID = idObj.String()
+				_, err = tx.Exec(ctx, `
+					INSERT INTO product_option_values (id, option_id, value, position, created_at)
+					VALUES ($1, $2, $3, $4, NOW())
+				`, valueID, option.ID, vParam.Value, i)
 			}
 
-			optionValue := ProductOptionValue{
-				ID:       valueID.String(),
-				OptionID: option.ID,
-				Value:    vParam.Value,
-				Position: i,
+			if err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to update/insert option value")
 			}
 
-			_, err = tx.Exec(ctx, `
-				INSERT INTO product_option_values (id, option_id, value, position, created_at)
-				VALUES ($1, $2, $3, $4, $5)
-			`, optionValue.ID, optionValue.OptionID, optionValue.Value, optionValue.Position, now)
+			keepIDs[valueID] = true
 
+			// Update media links
+			_, err = tx.Exec(ctx, `DELETE FROM option_value_media WHERE option_value_id = $1`, valueID)
 			if err != nil {
-				return nil, errs.WrapCode(err, errs.Internal, "failed to insert option value")
+				return nil, errs.WrapCode(err, errs.Internal, "failed to clear option value media")
 			}
 
 			for j, mediaID := range vParam.ImageIDs {
 				_, err = tx.Exec(ctx, `
 					INSERT INTO option_value_media (option_value_id, media_id, position)
 					VALUES ($1, $2, $3)
-				`, optionValue.ID, mediaID, j)
+				`, valueID, mediaID, j)
 				if err != nil {
 					return nil, errs.WrapCode(err, errs.Internal, "failed to insert option value media")
 				}
 			}
-			optionValue.ImageIDs = vParam.ImageIDs
 
-			option.Values = append(option.Values, optionValue)
+			newOptionValues = append(newOptionValues, ProductOptionValue{
+				ID:       valueID,
+				OptionID: option.ID,
+				Value:    vParam.Value,
+				Position: i,
+				ImageIDs: vParam.ImageIDs,
+			})
 		}
+
+		// Delete values that were not in the update request
+		for _, id := range existingValues {
+			if !keepIDs[id] {
+				_, err = tx.Exec(ctx, `DELETE FROM product_option_values WHERE id = $1`, id)
+				if err != nil {
+					// This might fail if variants are still using this value
+					return nil, errs.WrapCode(err, errs.FailedPrecondition, "cannot delete option value because it is used by variants")
+				}
+			}
+		}
+
+		option.Values = newOptionValues
 	}
 
 	if err := tx.Commit(); err != nil {

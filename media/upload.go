@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -105,9 +106,10 @@ func (s *Service) CompleteUpload(ctx context.Context, params *CompleteUploadPara
 		FROM upload_sessions WHERE id = $1
 	`, params.SessionID).Scan(&session.ID, &session.ShopID, &session.PresignedURL, &session.StorageKey, &session.ExpiresAt, &session.Completed, &session.MediaID, &session.CreatedAt)
 
-	if err == sqldb.ErrNoRows {
-		return nil, &errs.Error{Code: errs.NotFound, Message: "upload session not found"}
-	} else if err != nil {
+	if err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return nil, &errs.Error{Code: errs.NotFound, Message: "upload session not found"}
+		}
 		return nil, errs.WrapCode(err, errs.Internal, "failed to query upload session")
 	}
 
@@ -160,28 +162,32 @@ func (s *Service) getOrCreateStorageSettings(ctx context.Context, shopID string)
 		FROM shop_storage_settings WHERE shop_id = $1
 	`, shopID).Scan(&settings.ShopID, &settings.MaxFileSizeBytes, &settings.MaxStorageBytes, &settings.UsedStorageBytes, &settings.CreatedAt, &settings.UpdatedAt)
 
-	if err == sqldb.ErrNoRows {
-		now := time.Now()
-		settings = ShopStorageSettings{
-			ShopID:           shopID,
-			MaxFileSizeBytes: DefaultMaxFileSize,
-			MaxStorageBytes:  DefaultMaxStorage,
-			UsedStorageBytes: 0,
-			CreatedAt:        now,
-			UpdatedAt:        now,
+	if err != nil {
+		// Check if it's specifically "no rows" error using errors.Is()
+		if errors.Is(err, sqldb.ErrNoRows) {
+			// Create new settings
+			now := time.Now()
+			settings = ShopStorageSettings{
+				ShopID:           shopID,
+				MaxFileSizeBytes: DefaultMaxFileSize,
+				MaxStorageBytes:  DefaultMaxStorage,
+				UsedStorageBytes: 0,
+				CreatedAt:        now,
+				UpdatedAt:        now,
+			}
+
+			_, insertErr := s.db.Exec(ctx, `
+				INSERT INTO shop_storage_settings (shop_id, max_file_size_bytes, max_storage_bytes, used_storage_bytes, created_at, updated_at)
+				VALUES ($1, $2, $3, $4, $5, $6)
+			`, settings.ShopID, settings.MaxFileSizeBytes, settings.MaxStorageBytes, settings.UsedStorageBytes, settings.CreatedAt, settings.UpdatedAt)
+
+			if insertErr != nil {
+				return nil, errs.WrapCode(insertErr, errs.Internal, "failed to create storage settings")
+			}
+
+			return &settings, nil
 		}
-
-		_, err = s.db.Exec(ctx, `
-			INSERT INTO shop_storage_settings (shop_id, max_file_size_bytes, max_storage_bytes, used_storage_bytes, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6)
-		`, settings.ShopID, settings.MaxFileSizeBytes, settings.MaxStorageBytes, settings.UsedStorageBytes, settings.CreatedAt, settings.UpdatedAt)
-
-		if err != nil {
-			return nil, errs.WrapCode(err, errs.Internal, "failed to create storage settings")
-		}
-
-		return &settings, nil
-	} else if err != nil {
+		// Some other error occurred during query
 		return nil, errs.WrapCode(err, errs.Internal, "failed to query storage settings")
 	}
 

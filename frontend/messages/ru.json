@@ -1,0 +1,74 @@
+{
+  "HomePage": {
+    "title": "Добро пожаловать в Shopi",
+    "description": "Ваша современная платформа для электронной коммерции"
+  },
+  "ShopManage": {
+    "backToDashboard": "Назад к панели",
+    "manageProducts": "Управление товарами",
+    "createProduct": "Создать товар",
+    "noProducts": "Пока нет товаров",
+    "noProductsDescription": "Создайте свой первый товар, чтобы начать продажи.",
+    "createFirstProduct": "Создать первый товар",
+    "shopNotFound": "Магазин не найден",
+    "loadError": "Не удалось загрузить магазин",
+    "newProductTitle": "Новый товар",
+    "productCreated": "Товар создан!",
+    "createProductError": "Не удалось создать товар",
+    "noDescription": "Нет описания"
+  },
+  "ProductEdit": {
+    "backToShop": "Назад к магазину",
+    "editProduct": "Редактировать товар",
+    "editDescription": "Обновите данные вашего товара",
+    "save": "Сохранить изменения",
+    "productDetails": "Детали товара",
+    "titleLabel": "Название товара",
+    "titlePlaceholder": "Введите название товара",
+    "descriptionLabel": "Описание",
+    "descriptionPlaceholder": "Опишите ваш товар...",
+    "vendorLabel": "Производитель",
+    "vendorPlaceholder": "Бренд или производитель",
+    "typeLabel": "Тип товара",
+    "typePlaceholder": "например, Электроника, Одежда",
+    "moreFeaturesComing": "Скоро появятся варианты и цены!",
+    "loadError": "Не удалось загрузить товар",
+    "saveSuccess": "Товар успешно сохранен!",
+    "saveError": "Не удалось сохранить товар",
+    "images": "Изображения товара",
+    "imageDeleted": "Изображение удалено",
+    "imageDeleteError": "Не удалось удалить изображение"
+  },
+  "Dashboard": {
+    "title": "Ваши магазины",
+    "description": "Управляйте вашими интернет-магазинами",
+    "createShop": "Создать магазин",
+    "noShopsTitle": "Пока нет магазинов",
+    "noShopsDescription": "Создайте свой первый магазин, чтобы начать продавать товары онлайн.",
+    "createFirstShop": "Создать первый магазин",
+    "manageShop": "Управление магазином",
+    "createDialog": {
+      "title": "Создать новый магазин",
+      "description": "Введите название для вашего нового магазина.",
+      "nameLabel": "Название магазина",
+      "namePlaceholder": "Мой крутой магазин",
+      "createButton": "Создать"
+    },
+    "editDialog": {
+      "title": "Редактировать магазин",
+      "description": "Обновите название вашего магазина.",
+      "nameLabel": "Название магазина",
+      "saveButton": "Сохранить изменения"
+    },
+    "deleteConfirm": "Вы уверены, что хотите удалить этот магазин?",
+    "toast": {
+      "createSuccess": "Магазин создан!",
+      "createError": "Не удалось создать магазин",
+      "updateSuccess": "Магазин обновлен!",
+      "updateError": "Не удалось обновить магазин",
+      "deleteSuccess": "Магазин удален",
+      "deleteError": "Не удалось удалить магазин",
+      "loadError": "Не удалось загрузить магазины"
+    }
+  }
+}
