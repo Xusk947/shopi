@@ -1,0 +1,306 @@
+package products
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"encore.dev/beta/auth"
+	"encore.dev/beta/errs"
+	"encore.dev/storage/sqldb"
+	"github.com/google/uuid"
+	"github.com/gosimple/slug"
+)
+
+type CreateProductParams struct {
+	ShopID      string   `json:"shop_id"`
+	Title       string   `json:"title"`
+	Description *string  `json:"description"`
+	Slug        *string  `json:"slug"`
+	Vendor      *string  `json:"vendor"`
+	ProductType *string  `json:"product_type"`
+	Tags        []string `json:"tags"`
+}
+
+type CreateProductResponse struct {
+	Product *Product `json:"product"`
+}
+
+// CreateProduct creates a new product in draft status.
+//
+//encore:api auth method=POST path=/products
+func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams) (*CreateProductResponse, error) {
+	if _, ok := auth.UserID(); !ok {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+
+	productID, err := uuid.NewV7()
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to generate product id")
+	}
+
+	var productSlug string
+	if params.Slug != nil && *params.Slug != "" {
+		productSlug = slug.Make(*params.Slug)
+	} else {
+		productSlug = slug.Make(params.Title)
+	}
+
+	finalSlug, err := s.ensureUniqueProductSlug(ctx, params.ShopID, productSlug)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to ensure unique slug")
+	}
+
+	now := time.Now()
+	product := &Product{
+		ID:          productID.String(),
+		ShopID:      params.ShopID,
+		Title:       params.Title,
+		Description: params.Description,
+		Slug:        finalSlug,
+		Status:      StatusDraft,
+		Vendor:      params.Vendor,
+		ProductType: params.ProductType,
+		Tags:        params.Tags,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO products (id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+	`, product.ID, product.ShopID, product.Title, product.Description, product.Slug, product.Status, product.Vendor, product.ProductType, product.Tags, product.CreatedAt, product.UpdatedAt)
+
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to insert product")
+	}
+
+	return &CreateProductResponse{Product: product}, nil
+}
+
+// GetProduct retrieves a product by ID with its options, variants, and images.
+//
+//encore:api auth method=GET path=/products/:productID
+func (s *Service) GetProduct(ctx context.Context, productID string) (*Product, error) {
+	if _, ok := auth.UserID(); !ok {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+
+	product, err := s.getProductByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	product.Options, err = s.getProductOptions(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	product.Variants, err = s.getProductVariants(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	product.ImageIDs, err = s.getProductImageIDs(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	return product, nil
+}
+
+type UpdateProductParams struct {
+	Title       *string        `json:"title"`
+	Description *string        `json:"description"`
+	Slug        *string        `json:"slug"`
+	Status      *ProductStatus `json:"status"`
+	Vendor      *string        `json:"vendor"`
+	ProductType *string        `json:"product_type"`
+	Tags        []string       `json:"tags"`
+}
+
+// UpdateProduct updates an existing product.
+//
+//encore:api auth method=PUT path=/products/:productID
+func (s *Service) UpdateProduct(ctx context.Context, productID string, params *UpdateProductParams) (*Product, error) {
+	if _, ok := auth.UserID(); !ok {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+
+	product, err := s.getProductByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	if params.Title != nil {
+		product.Title = *params.Title
+	}
+	if params.Description != nil {
+		product.Description = params.Description
+	}
+	if params.Slug != nil {
+		newSlug := slug.Make(*params.Slug)
+		if newSlug != product.Slug {
+			finalSlug, err := s.ensureUniqueProductSlug(ctx, product.ShopID, newSlug)
+			if err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to ensure unique slug")
+			}
+			product.Slug = finalSlug
+		}
+	}
+	if params.Status != nil {
+		product.Status = *params.Status
+		if *params.Status == StatusActive && product.PublishedAt == nil {
+			now := time.Now()
+			product.PublishedAt = &now
+		}
+	}
+	if params.Vendor != nil {
+		product.Vendor = params.Vendor
+	}
+	if params.ProductType != nil {
+		product.ProductType = params.ProductType
+	}
+	if params.Tags != nil {
+		product.Tags = params.Tags
+	}
+
+	product.UpdatedAt = time.Now()
+
+	_, err = s.db.Exec(ctx, `
+		UPDATE products
+		SET title = $2, description = $3, slug = $4, status = $5, vendor = $6, product_type = $7, tags = $8, updated_at = $9, published_at = $10
+		WHERE id = $1
+	`, product.ID, product.Title, product.Description, product.Slug, product.Status, product.Vendor, product.ProductType, product.Tags, product.UpdatedAt, product.PublishedAt)
+
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to update product")
+	}
+
+	return product, nil
+}
+
+// DeleteProduct deletes a product and all its related data.
+//
+//encore:api auth method=DELETE path=/products/:productID
+func (s *Service) DeleteProduct(ctx context.Context, productID string) error {
+	if _, ok := auth.UserID(); !ok {
+		return &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+
+	result, err := s.db.Exec(ctx, `DELETE FROM products WHERE id = $1`, productID)
+	if err != nil {
+		return errs.WrapCode(err, errs.Internal, "failed to delete product")
+	}
+
+	if result.RowsAffected() == 0 {
+		return &errs.Error{Code: errs.NotFound, Message: "product not found"}
+	}
+
+	return nil
+}
+
+type ListProductsParams struct {
+	ShopID string `query:"shop_id"`
+	Status string `query:"status"` // draft, active, archived
+	Limit  int    `query:"limit"`
+	Offset int    `query:"offset"`
+}
+
+type ListProductsResponse struct {
+	Products []Product `json:"products"`
+	Total    int       `json:"total"`
+}
+
+// ListProducts lists products for a shop with optional filters.
+//
+//encore:api auth method=GET path=/products
+func (s *Service) ListProducts(ctx context.Context, params *ListProductsParams) (*ListProductsResponse, error) {
+	if _, ok := auth.UserID(); !ok {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+
+	if params.Limit <= 0 || params.Limit > 100 {
+		params.Limit = 20
+	}
+
+	var total int
+	countQuery := `SELECT COUNT(*) FROM products WHERE shop_id = $1`
+	args := []interface{}{params.ShopID}
+
+	if params.Status != "" {
+		countQuery += ` AND status = $2`
+		args = append(args, params.Status)
+	}
+
+	err := s.db.QueryRow(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to count products")
+	}
+
+	query := `
+		SELECT id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at, published_at
+		FROM products
+		WHERE shop_id = $1
+	`
+	if params.Status != "" {
+		query += ` AND status = $2`
+	}
+	query += ` ORDER BY created_at DESC LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
+	args = append(args, params.Limit, params.Offset)
+
+	rows, err := s.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to list products")
+	}
+	defer rows.Close()
+
+	var products []Product
+	for rows.Next() {
+		var p Product
+		err := rows.Scan(&p.ID, &p.ShopID, &p.Title, &p.Description, &p.Slug, &p.Status, &p.Vendor, &p.ProductType, &p.Tags, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
+		if err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to scan product")
+		}
+		products = append(products, p)
+	}
+
+	return &ListProductsResponse{Products: products, Total: total}, nil
+}
+
+func (s *Service) getProductByID(ctx context.Context, productID string) (*Product, error) {
+	var p Product
+	err := s.db.QueryRow(ctx, `
+		SELECT id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at, published_at
+		FROM products
+		WHERE id = $1
+	`, productID).Scan(&p.ID, &p.ShopID, &p.Title, &p.Description, &p.Slug, &p.Status, &p.Vendor, &p.ProductType, &p.Tags, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
+
+	if err == sqldb.ErrNoRows {
+		return nil, &errs.Error{Code: errs.NotFound, Message: "product not found"}
+	} else if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to query product")
+	}
+
+	return &p, nil
+}
+
+func (s *Service) ensureUniqueProductSlug(ctx context.Context, shopID, baseSlug string) (string, error) {
+	currentSlug := baseSlug
+	suffix := 1
+
+	for {
+		var exists bool
+		err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE shop_id = $1 AND slug = $2)`, shopID, currentSlug).Scan(&exists)
+		if err != nil {
+			return "", err
+		}
+
+		if !exists {
+			return currentSlug, nil
+		}
+
+		currentSlug = fmt.Sprintf("%s-%d", baseSlug, suffix)
+		suffix++
+	}
+}
