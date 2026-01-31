@@ -1,4 +1,4 @@
-package themes
+package models
 
 import (
 	"encoding/json"
@@ -51,18 +51,18 @@ type ColorScheme struct {
 }
 
 type Typography struct {
-	FontFamily      string            `json:"font_family"`
-	FontFamilyMono  string            `json:"font_family_mono"`
-	FontSizeBase    string            `json:"font_size_base"`
-	FontSizes       map[string]string `json:"font_sizes"`
-	FontWeights     map[string]string `json:"font_weights"`
-	LineHeights     map[string]string `json:"line_heights"`
-	LetterSpacings  map[string]string `json:"letter_spacings,omitempty"`
+	FontFamily     string            `json:"font_family"`
+	FontFamilyMono string            `json:"font_family_mono"`
+	FontSizeBase   string            `json:"font_size_base"`
+	FontSizes      map[string]string `json:"font_sizes"`
+	FontWeights    map[string]string `json:"font_weights"`
+	LineHeights    map[string]string `json:"line_heights"`
+	LetterSpacings map[string]string `json:"letter_spacings,omitempty"`
 }
 
 type Spacing struct {
-	Base   string            `json:"base"`
-	Scale  map[string]string `json:"scale"`
+	Base  string            `json:"base"`
+	Scale map[string]string `json:"scale"`
 }
 
 type Borders struct {
@@ -87,6 +87,7 @@ type ThemeComponent struct {
 	Styles        json.RawMessage `json:"styles"`
 	Variants      json.RawMessage `json:"variants"`
 	DefaultProps  json.RawMessage `json:"default_props"`
+	Template      json.RawMessage `json:"template"`
 	SortOrder     int             `json:"sort_order"`
 	IsActive      bool            `json:"is_active"`
 	CreatedAt     time.Time       `json:"created_at"`
@@ -94,9 +95,9 @@ type ThemeComponent struct {
 }
 
 type ComponentConfig struct {
-	ClassName   string                 `json:"class_name,omitempty"`
-	BaseStyles  map[string]interface{} `json:"base_styles,omitempty"`
-	CustomCSS   string                 `json:"custom_css,omitempty"`
+	ClassName  string                 `json:"class_name,omitempty"`
+	BaseStyles map[string]interface{} `json:"base_styles,omitempty"`
+	CustomCSS  string                 `json:"custom_css,omitempty"`
 }
 
 type ComponentVariant struct {
@@ -127,4 +128,33 @@ type ThemeSnapshot struct {
 	Theme      Theme            `json:"theme"`
 	Globals    ThemeGlobals     `json:"globals"`
 	Components []ThemeComponent `json:"components"`
+}
+
+type ThemePage struct {
+	ID           string          `json:"id"`
+	ThemeID      string          `json:"theme_id"`
+	Route        string          `json:"route"`
+	Title        string          `json:"title"`
+	Description  *string         `json:"description,omitempty"`
+	MetaData     json.RawMessage `json:"meta_data"`
+	IsDynamic    bool            `json:"is_dynamic"`
+	LayoutConfig json.RawMessage `json:"layout_config"`
+	SEOConfig    json.RawMessage `json:"seo_config"`
+	IsActive     bool            `json:"is_active"`
+	SortOrder    int             `json:"sort_order"`
+	CreatedAt    time.Time       `json:"created_at"`
+	UpdatedAt    time.Time       `json:"updated_at"`
+}
+
+type PageComponent struct {
+	ID          string          `json:"id"`
+	PageID      string          `json:"page_id"`
+	ComponentID string          `json:"component_id"`
+	Section     string          `json:"section"`
+	SortOrder   int             `json:"sort_order"`
+	Props       json.RawMessage `json:"props"`
+	Conditions  json.RawMessage `json:"conditions"`
+	IsActive    bool            `json:"is_active"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
 }

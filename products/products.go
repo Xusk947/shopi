@@ -319,6 +319,42 @@ func (s *Service) ListProducts(ctx context.Context, params *ListProductsParams) 
 		products = append(products, p)
 	}
 
+	// Fetch image IDs for the products
+	if len(products) > 0 {
+		productIDs := make([]string, len(products))
+		for i, p := range products {
+			productIDs[i] = p.ID
+		}
+
+		rows, err = s.db.Query(ctx, `
+			SELECT product_id, media_id 
+			FROM product_media 
+			WHERE product_id = ANY($1) 
+			ORDER BY position ASC
+		`, productIDs)
+		if err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to fetch product media")
+		}
+		defer rows.Close()
+
+		mediaMap := make(map[string][]string)
+		for rows.Next() {
+			var pid, mid string
+			if err := rows.Scan(&pid, &mid); err != nil {
+				return nil, errs.WrapCode(err, errs.Internal, "failed to scan product media")
+			}
+			mediaMap[pid] = append(mediaMap[pid], mid)
+		}
+
+		for i := range products {
+			if ids, ok := mediaMap[products[i].ID]; ok {
+				products[i].ImageIDs = ids
+			} else {
+				products[i].ImageIDs = []string{}
+			}
+		}
+	}
+
 	return &ListProductsResponse{Products: products, Total: total}, nil
 }
 

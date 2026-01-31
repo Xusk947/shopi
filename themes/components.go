@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"encore.app/themes/models"
+	"encore.app/themes/utils"
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
 	"encore.dev/storage/sqldb"
@@ -18,11 +20,12 @@ type CreateComponentParams struct {
 	Styles        json.RawMessage `json:"styles"`
 	Variants      json.RawMessage `json:"variants"`
 	DefaultProps  json.RawMessage `json:"default_props"`
+	Template      json.RawMessage `json:"template"`
 	SortOrder     int             `json:"sort_order"`
 }
 
 //encore:api auth method=POST path=/themes/:themeID/components
-func (s *Service) CreateComponent(ctx context.Context, themeID string, params *CreateComponentParams) (*ThemeComponent, error) {
+func (s *Service) CreateComponent(ctx context.Context, themeID string, params *CreateComponentParams) (*models.ThemeComponent, error) {
 	_, ok := auth.UserID()
 	if !ok {
 		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
@@ -38,6 +41,7 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 	}
 
 	componentID := uuid.New().String()
+	now := time.Now()
 
 	if params.Config == nil {
 		params.Config = json.RawMessage("{}")
@@ -51,8 +55,11 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 	if params.DefaultProps == nil {
 		params.DefaultProps = json.RawMessage("{}")
 	}
+	if params.Template == nil {
+		params.Template = json.RawMessage("{}")
+	}
 
-	component := &ThemeComponent{
+	component := &models.ThemeComponent{
 		ID:            componentID,
 		ThemeID:       themeID,
 		ComponentName: params.ComponentName,
@@ -61,16 +68,17 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 		Styles:        params.Styles,
 		Variants:      params.Variants,
 		DefaultProps:  params.DefaultProps,
+		Template:      params.Template,
 		SortOrder:     params.SortOrder,
 		IsActive:      true,
-		CreatedAt:     time.Now(),
-		UpdatedAt:     time.Now(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 
 	_, err = s.db.Exec(ctx, `
-		INSERT INTO theme_components (id, theme_id, component_name, component_type, config, styles, variants, default_props, sort_order, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-	`, component.ID, component.ThemeID, component.ComponentName, component.ComponentType, component.Config, component.Styles, component.Variants, component.DefaultProps, component.SortOrder, component.IsActive, component.CreatedAt, component.UpdatedAt)
+		INSERT INTO theme_components (id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+	`, component.ID, component.ThemeID, component.ComponentName, component.ComponentType, component.Config, component.Styles, component.Variants, component.DefaultProps, component.Template, component.SortOrder, component.IsActive, component.CreatedAt, component.UpdatedAt)
 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to create component")
@@ -80,16 +88,16 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 }
 
 //encore:api public method=GET path=/themes/:themeID/components/:componentID
-func (s *Service) GetComponent(ctx context.Context, themeID string, componentID string) (*ThemeComponent, error) {
-	var component ThemeComponent
+func (s *Service) GetComponent(ctx context.Context, themeID string, componentID string) (*models.ThemeComponent, error) {
+	var component models.ThemeComponent
 	err := s.db.QueryRow(ctx, `
-		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, sort_order, is_active, created_at, updated_at
+		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at
 		FROM theme_components
 		WHERE id = $1 AND theme_id = $2
 	`, componentID, themeID).Scan(
 		&component.ID, &component.ThemeID, &component.ComponentName, &component.ComponentType,
 		&component.Config, &component.Styles, &component.Variants, &component.DefaultProps,
-		&component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
+		&component.Template, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
 	)
 
 	if err == sqldb.ErrNoRows {
@@ -102,31 +110,30 @@ func (s *Service) GetComponent(ctx context.Context, themeID string, componentID 
 }
 
 type ListComponentsResponse struct {
-	Components []ThemeComponent `json:"components"`
+	Components []models.ThemeComponent `json:"components"`
 }
 
 //encore:api public method=GET path=/themes/:themeID/components
 func (s *Service) ListComponents(ctx context.Context, themeID string) (*ListComponentsResponse, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, sort_order, is_active, created_at, updated_at
+		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at
 		FROM theme_components
 		WHERE theme_id = $1
-		ORDER BY sort_order ASC, component_name ASC
+		ORDER BY sort_order ASC, created_at ASC
 	`, themeID)
 	if err != nil {
-		return nil, errs.WrapCode(err, errs.Internal, "failed to query components")
+		return nil, errs.WrapCode(err, errs.Internal, "failed to list components")
 	}
 	defer rows.Close()
 
-	var components []ThemeComponent
+	var components []models.ThemeComponent
 	for rows.Next() {
-		var component ThemeComponent
-		err := rows.Scan(
+		var component models.ThemeComponent
+		if err := rows.Scan(
 			&component.ID, &component.ThemeID, &component.ComponentName, &component.ComponentType,
 			&component.Config, &component.Styles, &component.Variants, &component.DefaultProps,
-			&component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
-		)
-		if err != nil {
+			&component.Template, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
+		); err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to scan component")
 		}
 		components = append(components, component)
@@ -136,18 +143,19 @@ func (s *Service) ListComponents(ctx context.Context, themeID string) (*ListComp
 }
 
 type UpdateComponentParams struct {
-	ComponentName *string         `json:"component_name,omitempty"`
-	ComponentType *string         `json:"component_type,omitempty"`
-	Config        json.RawMessage `json:"config,omitempty"`
-	Styles        json.RawMessage `json:"styles,omitempty"`
-	Variants      json.RawMessage `json:"variants,omitempty"`
-	DefaultProps  json.RawMessage `json:"default_props,omitempty"`
-	SortOrder     *int            `json:"sort_order,omitempty"`
-	IsActive      *bool           `json:"is_active,omitempty"`
+	ComponentName *string          `json:"component_name,omitempty"`
+	ComponentType *string          `json:"component_type,omitempty"`
+	Config        *json.RawMessage `json:"config,omitempty"`
+	Styles        *json.RawMessage `json:"styles,omitempty"`
+	Variants      *json.RawMessage `json:"variants,omitempty"`
+	DefaultProps  *json.RawMessage `json:"default_props,omitempty"`
+	Template      *json.RawMessage `json:"template,omitempty"`
+	SortOrder     *int             `json:"sort_order,omitempty"`
+	IsActive      *bool            `json:"is_active,omitempty"`
 }
 
 //encore:api auth method=PATCH path=/themes/:themeID/components/:componentID
-func (s *Service) UpdateComponent(ctx context.Context, themeID string, componentID string, params *UpdateComponentParams) (*ThemeComponent, error) {
+func (s *Service) UpdateComponent(ctx context.Context, themeID string, componentID string, params *UpdateComponentParams) (*models.ThemeComponent, error) {
 	_, ok := auth.UserID()
 	if !ok {
 		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
@@ -167,53 +175,58 @@ func (s *Service) UpdateComponent(ctx context.Context, themeID string, component
 	argIdx := 3
 
 	if params.ComponentName != nil {
-		query += `, component_name = ` + buildPlaceholder(argIdx)
+		query += `, component_name = ` + utils.BuildPlaceholder(argIdx)
 		args = append(args, *params.ComponentName)
 		argIdx++
 	}
 	if params.ComponentType != nil {
-		query += `, component_type = ` + buildPlaceholder(argIdx)
+		query += `, component_type = ` + utils.BuildPlaceholder(argIdx)
 		args = append(args, *params.ComponentType)
 		argIdx++
 	}
-	if params.Config != nil && len(params.Config) > 0 {
-		query += `, config = ` + buildPlaceholder(argIdx)
-		args = append(args, params.Config)
+	if params.Config != nil && len(*params.Config) > 0 {
+		query += `, config = ` + utils.BuildPlaceholder(argIdx)
+		args = append(args, *params.Config)
 		argIdx++
 	}
-	if params.Styles != nil && len(params.Styles) > 0 {
-		query += `, styles = ` + buildPlaceholder(argIdx)
-		args = append(args, params.Styles)
+	if params.Styles != nil && len(*params.Styles) > 0 {
+		query += `, styles = ` + utils.BuildPlaceholder(argIdx)
+		args = append(args, *params.Styles)
 		argIdx++
 	}
-	if params.Variants != nil && len(params.Variants) > 0 {
-		query += `, variants = ` + buildPlaceholder(argIdx)
-		args = append(args, params.Variants)
+	if params.Variants != nil && len(*params.Variants) > 0 {
+		query += `, variants = ` + utils.BuildPlaceholder(argIdx)
+		args = append(args, *params.Variants)
 		argIdx++
 	}
-	if params.DefaultProps != nil && len(params.DefaultProps) > 0 {
-		query += `, default_props = ` + buildPlaceholder(argIdx)
-		args = append(args, params.DefaultProps)
+	if params.DefaultProps != nil && len(*params.DefaultProps) > 0 {
+		query += `, default_props = ` + utils.BuildPlaceholder(argIdx)
+		args = append(args, *params.DefaultProps)
+		argIdx++
+	}
+	if params.Template != nil && len(*params.Template) > 0 {
+		query += `, template = ` + utils.BuildPlaceholder(argIdx)
+		args = append(args, *params.Template)
 		argIdx++
 	}
 	if params.SortOrder != nil {
-		query += `, sort_order = ` + buildPlaceholder(argIdx)
+		query += `, sort_order = ` + utils.BuildPlaceholder(argIdx)
 		args = append(args, *params.SortOrder)
 		argIdx++
 	}
 	if params.IsActive != nil {
-		query += `, is_active = ` + buildPlaceholder(argIdx)
+		query += `, is_active = ` + utils.BuildPlaceholder(argIdx)
 		args = append(args, *params.IsActive)
 		argIdx++
 	}
 
-	query += ` WHERE id = $1 AND theme_id = $2 RETURNING id, theme_id, component_name, component_type, config, styles, variants, default_props, sort_order, is_active, created_at, updated_at`
+	query += ` WHERE id = $1 AND theme_id = $2 RETURNING id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at`
 
-	var component ThemeComponent
+	var component models.ThemeComponent
 	err = s.db.QueryRow(ctx, query, args...).Scan(
 		&component.ID, &component.ThemeID, &component.ComponentName, &component.ComponentType,
 		&component.Config, &component.Styles, &component.Variants, &component.DefaultProps,
-		&component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
+		&component.Template, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
 	)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to update component")

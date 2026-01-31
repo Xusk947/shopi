@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { authClient } from "@/lib/auth-client"
 import { useRouter, useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -31,12 +31,12 @@ export default function ProductEditPage() {
   const shopId = params.shopId as string
   const productId = params.productId as string
   const t = useTranslations('ProductEdit')
-  
+
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
   const [images, setImages] = useState<MediaFile[]>([])
   const [loadingImages, setLoadingImages] = useState(false)
-  
+
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -63,25 +63,33 @@ export default function ProductEditPage() {
   const fetchProduct = async () => {
     try {
       const data = await encoreClient.products.GetProduct(productId)
-      setProduct(data)
-      
+
       const options = data.options || []
       const variants = data.variants || []
-      
+
       // Always synchronize variants with options to filter out incomplete/duplicate ones from DB
       const initialVariants = generateVariantsFromOptions(options, variants)
-      
+
       // Normalize options to ensure they have empty fields for UI without triggering auto-save
       const normalizedOptions = normalizeOptions(options)
+
+      // Sync the "original" product state with normalized data to prevent auto-save from detecting a "change" 
+      // immediately after loading (since formData will contain these empty fields/synced variants).
+      const syncedProduct = {
+        ...data,
+        options: normalizedOptions,
+        variants: initialVariants
+      }
+      setProduct(syncedProduct)
 
       // Delete duplicate variants from database
       const validVariantIds = new Set(initialVariants.map(v => v.id))
       const duplicateVariants = variants.filter(v => !validVariantIds.has(v.id))
-      
+
       if (duplicateVariants.length > 0) {
         console.log('🗑️ [CLEANUP] Deleting duplicate variants:', duplicateVariants.map(v => v.title))
         await Promise.all(
-          duplicateVariants.map(v => encoreClient.products.DeleteVariant(v.id).catch(err => 
+          duplicateVariants.map(v => encoreClient.products.DeleteVariant(v.id).catch(err =>
             console.error(`Failed to delete variant ${v.id}:`, err)
           ))
         )
@@ -97,7 +105,7 @@ export default function ProductEditPage() {
         options: normalizedOptions,
         variants: initialVariants
       })
-      
+
       if (data.image_ids && data.image_ids.length > 0) {
         await fetchImages(data.image_ids)
       }
@@ -112,7 +120,7 @@ export default function ProductEditPage() {
   const fetchImages = async (imageIds: string[]) => {
     setLoadingImages(true)
     try {
-      const imagePromises = imageIds.map(id => 
+      const imagePromises = imageIds.map(id =>
         encoreClient.media.GetMedia(id)
       )
       const loadedImages = await Promise.all(imagePromises)
@@ -124,48 +132,93 @@ export default function ProductEditPage() {
     }
   }
 
-  const handleAutoSave = async () => {
+  const handleAutoSave = useCallback(async () => {
     if (!product || !formData.title || loading) return
-    
-    // Check if anything actually changed to avoid unnecessary API calls
-    const productChanged = 
+
+    // Helper to compare objects ignoring timestamps and internal IDs
+    const isSame = (a: any, b: any) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scrub = (obj: any): any => {
+        if (!obj || typeof obj !== 'object') return obj;
+
+        // Handle arrays
+        if (Array.isArray(obj)) {
+          return obj.map(scrub);
+        }
+
+        const newObj = { ...obj };
+        // Remove volatile fields
+        delete newObj.created_at;
+        delete newObj.updated_at;
+
+        // Recursively scrub known nested structures
+        if (newObj.values) newObj.values = newObj.values.map(scrub);
+        if (newObj.option_values) newObj.option_values = newObj.option_values.map(scrub);
+
+        return newObj;
+      };
+
+      const scrubbedA = scrub(a);
+      const scrubbedB = scrub(b);
+      return JSON.stringify(scrubbedA) === JSON.stringify(scrubbedB);
+    };
+
+    // Check product basic info
+    const productChanged =
       formData.title !== product.title ||
       formData.description !== (product.description || "") ||
       formData.vendor !== (product.vendor || "") ||
       formData.product_type !== (product.product_type || "") ||
       formData.status !== product.status ||
-      JSON.stringify(formData.tags) !== JSON.stringify(product.tags || []) ||
-      JSON.stringify(images.map(img => img.id)) !== JSON.stringify(product.image_ids || []);
+      JSON.stringify(formData.tags?.sort()) !== JSON.stringify((product.tags || []).sort()) ||
+      JSON.stringify(images.map(img => img.id).sort()) !== JSON.stringify((product.image_ids || []).sort());
 
-    const optionsChanged = JSON.stringify(formData.options) !== JSON.stringify(product.options || []);
-    const variantsChanged = JSON.stringify(formData.variants) !== JSON.stringify(product.variants || []);
+    const optionsChanged = !isSame(formData.options, product.options || []);
+    const variantsChanged = !isSame(formData.variants, product.variants || []);
 
     if (!productChanged && !optionsChanged && !variantsChanged) {
-      console.log("💾 [AUTOSAVE] No changes detected, skipping API calls");
       return;
     }
 
-    try {
-      // 1. Update basic product info
-      await encoreClient.products.UpdateProduct(productId, {
-        title: formData.title,
-        description: formData.description,
-        slug: product.slug,
-        status: formData.status,
-        vendor: formData.vendor,
-        product_type: formData.product_type,
-        tags: formData.tags,
-        image_ids: images.map(img => img.id)
-      })
+    // Identify exactly what changed for logging and targeted updates
+    const changedOptions = formData.options.filter(opt => {
+      const original = product.options?.find(o => o.id === opt.id);
+      return !original || !isSame(opt, original);
+    });
 
-      // 2. Handle options persistence
+    const changedVariants = formData.variants.filter(v => {
+      const original = product.variants?.find(ov => ov.id === v.id);
+      return !original || !isSame(v, original);
+    });
+
+    console.log("💾 [AUTOSAVE] Saving changes:", {
+      product: productChanged,
+      options: changedOptions.length,
+      variants: changedVariants.length
+    });
+
+    try {
+      // 1. Update basic product info if changed
+      if (productChanged) {
+        await encoreClient.products.UpdateProduct(productId, {
+          title: formData.title,
+          description: formData.description,
+          slug: product.slug,
+          status: formData.status,
+          vendor: formData.vendor,
+          product_type: formData.product_type,
+          tags: formData.tags,
+          image_ids: images.map(img => img.id)
+        })
+      }
+
+      // 2. Handle options persistence - only for changed options
       let needsRefetch = false
       const currentOptions = [...formData.options]
-      
-      for (let i = 0; i < currentOptions.length; i++) {
-        const option = currentOptions[i]
+
+      for (const option of changedOptions) {
+        const optionIndex = formData.options.findIndex(o => o.id === option.id);
         const validValues = option.values?.filter(v => v.value.trim()) || []
-        if (validValues.length === 0) continue
 
         if (option.id.startsWith('temp-')) {
           const resp = await encoreClient.products.CreateOption(productId, {
@@ -177,8 +230,7 @@ export default function ProductEditPage() {
               image_ids: v.image_ids || []
             }))
           })
-          // Update temp ID with real ID from the response
-          currentOptions[i] = resp.option!
+          currentOptions[optionIndex] = resp.option!
           needsRefetch = true
         } else {
           const updatedOption = await encoreClient.products.UpdateOption(option.id, {
@@ -189,38 +241,29 @@ export default function ProductEditPage() {
               image_ids: v.image_ids || []
             }))
           })
-          currentOptions[i] = updatedOption
+          currentOptions[optionIndex] = updatedOption
         }
       }
 
-      // 3. Handle variants persistence
-      // If we just created options, we must wait for the refetch to get real IDs for variant option values
+      // 3. Handle variants persistence - only for changed variants
       if (!needsRefetch) {
-        // Count valid options to ensure variants are complete
-        const validOptionsCount = currentOptions.filter(opt => 
+        const validOptionsCount = currentOptions.filter(opt =>
           opt.values && opt.values.length > 0
         ).length
-        
-        for (let i = 0; i < formData.variants.length; i++) {
-          const variant = formData.variants[i]
-          
-          // CRITICAL: Skip incomplete variants
-          // A variant MUST have exactly one value for EACH option
+
+        for (const variant of changedVariants) {
           if (!variant.option_values || variant.option_values.length !== validOptionsCount) {
-            console.warn(`Skipping incomplete variant: ${variant.title} (has ${variant.option_values?.length || 0} values, needs ${validOptionsCount})`)
             continue
           }
-          
-          // Map option values to their real IDs from currentOptions
+
           const validOptionValueIds: string[] = []
           let hasTempId = false
 
           variant.option_values?.forEach(ov => {
-            if (ov.id.startsWith('temp-')) {
-              // Find the real ID from currentOptions
+            if (ov.id.startsWith('temp-') || ov.id.startsWith('empty-')) {
               const parentOption = currentOptions.find(o => o.name === formData.options.find(opt => opt.values?.some(v => v.id === ov.id))?.name)
               const realValue = parentOption?.values?.find(v => v.value === ov.value)
-              if (realValue) {
+              if (realValue && !realValue.id.startsWith('empty-')) {
                 validOptionValueIds.push(realValue.id)
               } else {
                 hasTempId = true
@@ -229,10 +272,8 @@ export default function ProductEditPage() {
               validOptionValueIds.push(ov.id)
             }
           })
-          
-          // Skip if we couldn't resolve all option value IDs
+
           if (hasTempId || validOptionValueIds.length !== validOptionsCount) {
-            console.warn(`Skipping variant with unresolved IDs: ${variant.title}`)
             continue
           }
 
@@ -275,40 +316,40 @@ export default function ProductEditPage() {
         }
       }
 
-      // 4. Final sync if needed
-      if (needsRefetch) {
-        const refreshed = await encoreClient.products.GetProduct(productId)
-        setProduct(refreshed)
-        
-        const refreshedOptions = refreshed.options || []
-        const refreshedVariants = refreshed.variants || []
-        
-        // Normalize options so the UI is consistent and doesn't trigger auto-save immediately
-        const normalizedOptions = normalizeOptions(refreshedOptions)
-        
-        // Always synchronize variants with options to filter out duplicates/incomplete ones
-        const syncedVariants = generateVariantsFromOptions(normalizedOptions, refreshedVariants)
-        
-        setFormData(prev => ({
-          ...prev,
-          options: normalizedOptions,
-          variants: syncedVariants.length ? syncedVariants : prev.variants
-        }))
+      // 4. Final sync
+      const refreshed = await encoreClient.products.GetProduct(productId)
+      const refreshedOptions = refreshed.options || []
+      const refreshedVariants = refreshed.variants || []
+      const normalizedOptions = normalizeOptions(refreshedOptions)
+      const syncedVariants = generateVariantsFromOptions(normalizedOptions, refreshedVariants)
+
+      const syncedProduct = {
+        ...refreshed,
+        options: normalizedOptions,
+        variants: syncedVariants
       }
+      setProduct(syncedProduct)
+
+      setFormData(prev => ({
+        ...prev,
+        options: normalizedOptions,
+        variants: syncedVariants
+      }))
     } catch (err) {
       console.error('Auto-save failed:', err)
       throw err
     }
-  }
+  }, [productId, product, formData, images, loading, encoreClient])
 
   const { status: autoSaveStatus } = useAutoSave({
     data: formData,
     onSave: handleAutoSave,
     delay: 1500,
-    enabled: !!product && !!formData.title
+    enabled: !!product && !!formData.title && !loading
   })
 
   const updateFormField = (field: string, value: any) => {
+    console.log(`📝 [FORM] Updating field "${field}":`, value);
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
@@ -321,6 +362,11 @@ export default function ProductEditPage() {
   const handleImageUpload = (media: MediaFile) => {
     setImages(prev => [...prev, media])
     updateFormField('image_ids', [...images.map(img => img.id), media.id])
+  }
+
+  const handleImageReorder = (newImages: MediaFile[]) => {
+    setImages(newImages)
+    updateFormField('image_ids', newImages.map(img => img.id))
   }
 
   const handleImageRemove = async (mediaId: string) => {
@@ -347,28 +393,28 @@ export default function ProductEditPage() {
   return (
     <div className="container mx-auto py-6 px-4 max-w-7xl">
       <div className="mb-6">
-        <Button 
-          variant="ghost" 
+        <Button
+          variant="ghost"
           onClick={() => router.push(`/${locale}/dashboard/${shopId}`)}
           className="mb-4"
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back to Shop
         </Button>
-        
+
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Edit Product</h1>
             <p className="text-muted-foreground">Manage all aspects of your product</p>
           </div>
-          
+
           <AutoSaveIndicator status={autoSaveStatus} />
         </div>
       </div>
 
       <div className="max-w-5xl">
         <div className="space-y-8">
-          <div className="bg-card border rounded-lg p-6">
+          <div>
             <ProductBasicInfo
               formData={{
                 title: formData.title,
@@ -381,10 +427,10 @@ export default function ProductEditPage() {
             />
           </div>
 
-          <Separator />
+          <Separator className="my-8" />
 
-          <div className="bg-card border rounded-lg p-6">
-            <h2 className="text-lg font-semibold mb-4">Product Images</h2>
+          <div>
+            <h2 className="text-sm font-medium mb-4 text-muted-foreground uppercase tracking-wider">Product Images</h2>
             <div className="space-y-4">
               {session?.session.token && (
                 <ImageUpload
@@ -393,7 +439,7 @@ export default function ProductEditPage() {
                   onUploadComplete={handleImageUpload}
                 />
               )}
-              
+
               {loadingImages ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin" />
@@ -402,23 +448,24 @@ export default function ProductEditPage() {
                 <ImageGallery
                   images={images}
                   onRemove={handleImageRemove}
+                  onReorder={handleImageReorder}
                 />
               )}
             </div>
           </div>
 
-          <Separator />
+          <Separator className="my-8" />
 
-          <div className="bg-card border rounded-lg p-6">
+          <div>
             <ProductTags
               tags={formData.tags}
               onChange={(tags) => updateFormField('tags', tags)}
             />
           </div>
 
-          <Separator />
+          <Separator className="my-8" />
 
-          <div className="bg-card border rounded-lg p-6">
+          <div>
             <ProductOptions
               options={formData.options}
               onChange={(options) => updateFormField('options', options)}
@@ -426,9 +473,9 @@ export default function ProductEditPage() {
             />
           </div>
 
-          <Separator />
+          <Separator className="my-8" />
 
-          <div className="bg-card border rounded-lg p-6">
+          <div>
             {session?.session.token && (
               <ProductVariants
                 variants={formData.variants}

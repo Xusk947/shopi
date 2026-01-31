@@ -109,7 +109,7 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
         onChange={handleFileSelect}
         className="hidden"
       />
-      
+
       <Button
         type="button"
         variant="outline"
@@ -133,13 +133,98 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
   )
 }
 
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, rectSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+interface SortableImageProps {
+  image: MediaFile;
+  onRemove: (mediaId: string) => void;
+  cdnBaseUrl?: string;
+}
+
+function SortableImage({ image, onRemove, cdnBaseUrl }: SortableImageProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: image.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 10 : 1,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+      <Card className="relative group overflow-hidden h-full">
+        <div className="aspect-square relative">
+          <img
+            src={image.url || `${cdnBaseUrl || ''}/cdn/${image.id}`}
+            alt={image.alt_text || image.original_filename}
+            className="w-full h-full object-cover pointer-events-none" // prevent browser image drag
+          />
+          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+            <Button
+              variant="destructive"
+              size="icon"
+              className="pointer-events-auto" // re-enable clicks for button
+              onPointerDown={(e) => e.stopPropagation()} // prevent drag start on button click
+              onClick={(e) => {
+                e.preventDefault();
+                onRemove(image.id);
+              }}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+        <div className="p-2">
+          <p className="text-xs text-muted-foreground truncate">
+            {image.original_filename}
+          </p>
+          {image.width && image.height && (
+            <p className="text-xs text-muted-foreground">
+              {image.width} × {image.height}
+            </p>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 interface ImageGalleryProps {
   images: MediaFile[]
   onRemove: (mediaId: string) => void
+  onReorder?: (images: MediaFile[]) => void
   cdnBaseUrl?: string
 }
 
-export function ImageGallery({ images, onRemove, cdnBaseUrl }: ImageGalleryProps) {
+export function ImageGallery({ images, onRemove, onReorder, cdnBaseUrl }: ImageGalleryProps) {
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (over && active.id !== over.id && onReorder) {
+      const oldIndex = images.findIndex((img) => img.id === active.id);
+      const newIndex = images.findIndex((img) => img.id === over.id);
+
+      onReorder(arrayMove(images, oldIndex, newIndex));
+    }
+  };
+
   if (images.length === 0) {
     return (
       <Card className="p-8 text-center border-dashed">
@@ -149,38 +234,64 @@ export function ImageGallery({ images, onRemove, cdnBaseUrl }: ImageGalleryProps
     )
   }
 
-  return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-      {images.map((image) => (
-        <Card key={image.id} className="relative group overflow-hidden">
-          <div className="aspect-square relative">
-            <img
-              src={image.url || `${cdnBaseUrl || ''}/cdn/${image.id}`}
-              alt={image.alt_text || image.original_filename}
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-              <Button
-                variant="destructive"
-                size="icon"
-                onClick={() => onRemove(image.id)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
+  if (!onReorder) {
+    return (
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        {images.map((image) => (
+          <Card key={image.id} className="relative group overflow-hidden">
+            <div className="aspect-square relative">
+              <img
+                src={image.url || `${cdnBaseUrl || ''}/cdn/${image.id}`}
+                alt={image.alt_text || image.original_filename}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <Button
+                  variant="destructive"
+                  size="icon"
+                  onClick={() => onRemove(image.id)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
-          </div>
-          <div className="p-2">
-            <p className="text-xs text-muted-foreground truncate">
-              {image.original_filename}
-            </p>
-            {image.width && image.height && (
-              <p className="text-xs text-muted-foreground">
-                {image.width} × {image.height}
+            <div className="p-2">
+              <p className="text-xs text-muted-foreground truncate">
+                {image.original_filename}
               </p>
-            )}
-          </div>
-        </Card>
-      ))}
-    </div>
+              {image.width && image.height && (
+                <p className="text-xs text-muted-foreground">
+                  {image.width} × {image.height}
+                </p>
+              )}
+            </div>
+          </Card>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragEnd={handleDragEnd}
+    >
+      <SortableContext
+        items={images.map(img => img.id)}
+        strategy={rectSortingStrategy}
+      >
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {images.map((image) => (
+            <SortableImage
+              key={image.id}
+              image={image}
+              onRemove={onRemove}
+              cdnBaseUrl={cdnBaseUrl}
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
   )
 }

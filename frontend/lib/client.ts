@@ -32,10 +32,13 @@ const BROWSER = typeof globalThis === "object" && ("window" in globalThis);
  * Client is an API client for the p8u4q Encore application.
  */
 export default class Client {
+    public readonly ai: ai.ServiceClient
     public readonly auth: auth.ServiceClient
     public readonly media: media.ServiceClient
     public readonly products: products.ServiceClient
+    public readonly renderer: renderer.ServiceClient
     public readonly shops: shops.ServiceClient
+    public readonly themes: themes.ServiceClient
     private readonly options: ClientOptions
     private readonly target: string
 
@@ -66,10 +69,13 @@ export default class Client {
         this.target = target
         this.options = options ?? {}
         const base = new BaseClient(this.target, this.options)
+        this.ai = new ai.ServiceClient(base)
         this.auth = new auth.ServiceClient(base)
         this.media = new media.ServiceClient(base)
         this.products = new products.ServiceClient(base)
+        this.renderer = new renderer.ServiceClient(base)
         this.shops = new shops.ServiceClient(base)
+        this.themes = new themes.ServiceClient(base)
     }
 
     /**
@@ -107,6 +113,41 @@ export interface ClientOptions {
      * These tokens will be sent as bearer tokens in the Authorization header.
      */
     auth?: string | AuthDataGenerator
+}
+
+export namespace ai {
+    export interface AgentParams {
+        prompt: string
+        /**
+         * Optional, if already in a shop context
+         */
+        "shop_id": string
+
+        "image_ids": string[]
+    }
+
+    export interface AgentResponse {
+        message: string
+        success: boolean
+    }
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.Agent = this.Agent.bind(this)
+        }
+
+        /**
+         * Agent handles AI-driven shop management and creation.
+         */
+        public async Agent(params: AgentParams): Promise<AgentResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/ai/agent`, JSON.stringify(params))
+            return await resp.json() as AgentResponse
+        }
+    }
 }
 
 export namespace auth {
@@ -699,6 +740,97 @@ export namespace products {
     }
 }
 
+export namespace renderer {
+    /**
+     * ComponentLibraryResponse contains all available components
+     */
+    export interface ComponentLibraryResponse {
+        components: themes.ThemeComponent[]
+    }
+
+    export interface ComponentRenderData {
+        "page_component": themes.PageComponent
+        component: themes.ThemeComponent
+    }
+
+    /**
+     * GetPageRenderDataParams defines parameters for fetching page render data
+     */
+    export interface GetPageRenderDataParams {
+        Route: string
+    }
+
+    /**
+     * ListShopPagesResponse contains all pages for a shop
+     */
+    export interface ListShopPagesResponse {
+        pages: themes.ThemePage[]
+        theme: themes.Theme
+        globals: themes.ThemeGlobals
+    }
+
+    /**
+     * PageRenderData contains all data needed to render a page
+     */
+    export interface PageRenderData {
+        page: themes.ThemePage
+        components: ComponentRenderData[]
+        globals: themes.ThemeGlobals
+        theme: themes.Theme
+    }
+
+    /**
+     * RenderConfig contains configuration for rendering
+     */
+    export interface RenderConfig {
+        "base_url": string
+        "cdn_url": string
+        environment: string
+        features: JSONValue
+    }
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.GetComponentLibrary = this.GetComponentLibrary.bind(this)
+            this.GetPageRenderData = this.GetPageRenderData.bind(this)
+            this.GetRenderConfig = this.GetRenderConfig.bind(this)
+            this.ListShopPages = this.ListShopPages.bind(this)
+        }
+
+        public async GetComponentLibrary(shopID: string): Promise<ComponentLibraryResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/renderer/shop/${encodeURIComponent(shopID)}/components`)
+            return await resp.json() as ComponentLibraryResponse
+        }
+
+        public async GetPageRenderData(shopID: string, params: GetPageRenderDataParams): Promise<PageRenderData> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                route: params.Route,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/renderer/shop/${encodeURIComponent(shopID)}/page`, undefined, {query})
+            return await resp.json() as PageRenderData
+        }
+
+        public async GetRenderConfig(): Promise<RenderConfig> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/renderer/config`)
+            return await resp.json() as RenderConfig
+        }
+
+        public async ListShopPages(shopID: string): Promise<ListShopPagesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/renderer/shop/${encodeURIComponent(shopID)}/pages`)
+            return await resp.json() as ListShopPagesResponse
+        }
+    }
+}
+
 export namespace shops {
     export interface CreateShopParams {
         name: string
@@ -795,6 +927,534 @@ export namespace shops {
     }
 }
 
+export namespace themes {
+    export interface ActivateThemeParams {
+        "shop_id": string
+        "theme_id": string
+    }
+
+    /**
+     * AddComponentToPageParams defines the parameters for adding a component to a page
+     */
+    export interface AddComponentToPageParams {
+        "page_id": string
+        "component_id": string
+        section: string
+        "sort_order": number
+        props: JSONValue
+        conditions: JSONValue
+    }
+
+    export interface AssignThemeToShopParams {
+        "shop_id": string
+        "theme_id": string
+    }
+
+    export interface ComponentInfo {
+        "page_component": PageComponent
+        component: ThemeComponent
+    }
+
+    export interface CreateComponentParams {
+        "component_name": string
+        "component_type": string
+        config: JSONValue
+        styles: JSONValue
+        variants: JSONValue
+        "default_props": JSONValue
+        template: JSONValue
+        "sort_order": number
+    }
+
+    /**
+     * CreatePageParams defines the parameters for creating a new page
+     */
+    export interface CreatePageParams {
+        "theme_id": string
+        route: string
+        title: string
+        description: string
+        "meta_data": JSONValue
+        "is_dynamic": boolean
+        "layout_config": JSONValue
+        "seo_config": JSONValue
+        "sort_order": number
+    }
+
+    export interface CreateThemeParams {
+        name: string
+        description: string
+        version: string
+    }
+
+    export interface CreateThemeResponse {
+        theme: Theme
+        globals: ThemeGlobals
+    }
+
+    export interface CreateVersionParams {
+        version: string
+        "created_by": string
+    }
+
+    export interface GetFullThemeResponse {
+        theme: Theme
+        globals: ThemeGlobals
+        components: ThemeComponent[]
+    }
+
+    /**
+     * GetOrCreateShopThemeResponse is the response for GetOrCreateShopTheme
+     */
+    export interface GetOrCreateShopThemeResponse {
+        "shop_theme": ShopTheme
+        theme: Theme
+        globals: ThemeGlobals
+    }
+
+    /**
+     * GetPageWithComponentsResponse includes page details with all its components
+     */
+    export interface GetPageWithComponentsResponse {
+        page: ThemePage
+        components: ComponentInfo[]
+    }
+
+    export interface ListComponentsResponse {
+        components: ThemeComponent[]
+    }
+
+    export interface ListPagesResponse {
+        pages: ThemePage[]
+    }
+
+    export interface ListShopThemesResponse {
+        themes: ShopTheme[]
+    }
+
+    export interface ListThemesResponse {
+        themes: Theme[]
+    }
+
+    export interface ListVersionsResponse {
+        versions: ThemeVersion[]
+    }
+
+    export interface PageComponent {
+        id: string
+        "page_id": string
+        "component_id": string
+        section: string
+        "sort_order": number
+        props: JSONValue
+        conditions: JSONValue
+        "is_active": boolean
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ShopTheme {
+        id: string
+        "shop_id": string
+        "theme_id": string
+        "is_active": boolean
+        "activated_at": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface Theme {
+        id: string
+        name: string
+        description: string
+        version: string
+        "is_published": boolean
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ThemeComponent {
+        id: string
+        "theme_id": string
+        "component_name": string
+        "component_type": string
+        config: JSONValue
+        styles: JSONValue
+        variants: JSONValue
+        "default_props": JSONValue
+        template: JSONValue
+        "sort_order": number
+        "is_active": boolean
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ThemeGlobals {
+        id: string
+        "theme_id": string
+        colors: JSONValue
+        typography: JSONValue
+        spacing: JSONValue
+        borders: JSONValue
+        shadows: JSONValue
+        "other_styles": JSONValue
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ThemePage {
+        id: string
+        "theme_id": string
+        route: string
+        title: string
+        description: string
+        "meta_data": JSONValue
+        "is_dynamic": boolean
+        "layout_config": JSONValue
+        "seo_config": JSONValue
+        "is_active": boolean
+        "sort_order": number
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ThemeVersion {
+        id: string
+        "theme_id": string
+        version: string
+        snapshot: JSONValue
+        "created_by": string
+        "created_at": string
+    }
+
+    export interface UpdateColorsParams {
+        colors: JSONValue
+    }
+
+    export interface UpdateComponentParams {
+        "component_name": string
+        "component_type": string
+        config: JSONValue
+        styles: JSONValue
+        variants: JSONValue
+        "default_props": JSONValue
+        template: JSONValue
+        "sort_order": number
+        "is_active": boolean
+    }
+
+    /**
+     * UpdatePageComponentParams defines the parameters for updating a page component
+     */
+    export interface UpdatePageComponentParams {
+        "sort_order": number
+        props: JSONValue
+        conditions: JSONValue
+        "is_active": boolean
+    }
+
+    /**
+     * UpdatePageParams defines the parameters for updating a page
+     */
+    export interface UpdatePageParams {
+        route: string
+        title: string
+        description: string
+        "meta_data": JSONValue
+        "is_dynamic": boolean
+        "layout_config": JSONValue
+        "seo_config": JSONValue
+        "is_active": boolean
+        "sort_order": number
+    }
+
+    export interface UpdateSpacingParams {
+        spacing: JSONValue
+    }
+
+    export interface UpdateThemeGlobalsParams {
+        colors: JSONValue
+        typography: JSONValue
+        spacing: JSONValue
+        borders: JSONValue
+        shadows: JSONValue
+        "other_styles": JSONValue
+    }
+
+    export interface UpdateThemeParams {
+        name: string
+        description: string
+        version: string
+        "is_published": boolean
+    }
+
+    export interface UpdateTypographyParams {
+        typography: JSONValue
+    }
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.ActivateTheme = this.ActivateTheme.bind(this)
+            this.AddComponentToPage = this.AddComponentToPage.bind(this)
+            this.AssignThemeToShop = this.AssignThemeToShop.bind(this)
+            this.CreateComponent = this.CreateComponent.bind(this)
+            this.CreatePage = this.CreatePage.bind(this)
+            this.CreateTheme = this.CreateTheme.bind(this)
+            this.CreateThemeVersion = this.CreateThemeVersion.bind(this)
+            this.DeleteComponent = this.DeleteComponent.bind(this)
+            this.DeletePage = this.DeletePage.bind(this)
+            this.DeleteTheme = this.DeleteTheme.bind(this)
+            this.GetActiveFullTheme = this.GetActiveFullTheme.bind(this)
+            this.GetActiveTheme = this.GetActiveTheme.bind(this)
+            this.GetComponent = this.GetComponent.bind(this)
+            this.GetOrCreateShopTheme = this.GetOrCreateShopTheme.bind(this)
+            this.GetPage = this.GetPage.bind(this)
+            this.GetPageWithComponents = this.GetPageWithComponents.bind(this)
+            this.GetShopFullTheme = this.GetShopFullTheme.bind(this)
+            this.GetTheme = this.GetTheme.bind(this)
+            this.GetThemeGlobals = this.GetThemeGlobals.bind(this)
+            this.GetThemeVersion = this.GetThemeVersion.bind(this)
+            this.ListComponents = this.ListComponents.bind(this)
+            this.ListPages = this.ListPages.bind(this)
+            this.ListShopThemes = this.ListShopThemes.bind(this)
+            this.ListThemeVersions = this.ListThemeVersions.bind(this)
+            this.ListThemes = this.ListThemes.bind(this)
+            this.RemoveComponentFromPage = this.RemoveComponentFromPage.bind(this)
+            this.RemoveThemeFromShop = this.RemoveThemeFromShop.bind(this)
+            this.RestoreThemeVersion = this.RestoreThemeVersion.bind(this)
+            this.UpdateActiveThemeGlobals = this.UpdateActiveThemeGlobals.bind(this)
+            this.UpdateColors = this.UpdateColors.bind(this)
+            this.UpdateComponent = this.UpdateComponent.bind(this)
+            this.UpdatePage = this.UpdatePage.bind(this)
+            this.UpdatePageComponent = this.UpdatePageComponent.bind(this)
+            this.UpdateSpacing = this.UpdateSpacing.bind(this)
+            this.UpdateTheme = this.UpdateTheme.bind(this)
+            this.UpdateThemeGlobals = this.UpdateThemeGlobals.bind(this)
+            this.UpdateTypography = this.UpdateTypography.bind(this)
+        }
+
+        public async ActivateTheme(params: ActivateThemeParams): Promise<ShopTheme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/shop-themes/activate`, JSON.stringify(params))
+            return await resp.json() as ShopTheme
+        }
+
+        public async AddComponentToPage(pageID: string, params: AddComponentToPageParams): Promise<PageComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/pages/${encodeURIComponent(pageID)}/components`, JSON.stringify(params))
+            return await resp.json() as PageComponent
+        }
+
+        public async AssignThemeToShop(params: AssignThemeToShopParams): Promise<ShopTheme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/shop-themes/assign`, JSON.stringify(params))
+            return await resp.json() as ShopTheme
+        }
+
+        public async CreateComponent(themeID: string, params: CreateComponentParams): Promise<ThemeComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes/${encodeURIComponent(themeID)}/components`, JSON.stringify(params))
+            return await resp.json() as ThemeComponent
+        }
+
+        public async CreatePage(themeID: string, params: CreatePageParams): Promise<ThemePage> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes/${encodeURIComponent(themeID)}/pages`, JSON.stringify(params))
+            return await resp.json() as ThemePage
+        }
+
+        public async CreateTheme(params: CreateThemeParams): Promise<CreateThemeResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes`, JSON.stringify(params))
+            return await resp.json() as CreateThemeResponse
+        }
+
+        public async CreateThemeVersion(themeID: string, params: CreateVersionParams): Promise<ThemeVersion> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes/${encodeURIComponent(themeID)}/versions`, JSON.stringify(params))
+            return await resp.json() as ThemeVersion
+        }
+
+        public async DeleteComponent(themeID: string, componentID: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/themes/${encodeURIComponent(themeID)}/components/${encodeURIComponent(componentID)}`)
+        }
+
+        public async DeletePage(themeID: string, pageID: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/themes/${encodeURIComponent(themeID)}/pages/${encodeURIComponent(pageID)}`)
+        }
+
+        public async DeleteTheme(themeID: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/themes/${encodeURIComponent(themeID)}`)
+        }
+
+        public async GetActiveFullTheme(shopID: string): Promise<GetFullThemeResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shop-themes/s/${encodeURIComponent(shopID)}/active/full`)
+            return await resp.json() as GetFullThemeResponse
+        }
+
+        public async GetActiveTheme(shopID: string): Promise<ShopTheme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shop-themes/s/${encodeURIComponent(shopID)}/active`)
+            return await resp.json() as ShopTheme
+        }
+
+        public async GetComponent(themeID: string, componentID: string): Promise<ThemeComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/components/${encodeURIComponent(componentID)}`)
+            return await resp.json() as ThemeComponent
+        }
+
+        public async GetOrCreateShopTheme(shopID: string): Promise<GetOrCreateShopThemeResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/shop-themes/s/${encodeURIComponent(shopID)}/get-or-create`)
+            return await resp.json() as GetOrCreateShopThemeResponse
+        }
+
+        public async GetPage(themeID: string, pageID: string): Promise<ThemePage> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/pages/${encodeURIComponent(pageID)}`)
+            return await resp.json() as ThemePage
+        }
+
+        public async GetPageWithComponents(pageID: string): Promise<GetPageWithComponentsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/pages/${encodeURIComponent(pageID)}/with-components`)
+            return await resp.json() as GetPageWithComponentsResponse
+        }
+
+        /**
+         * GetShopFullTheme returns the full theme details for a shop's active theme.
+         */
+        public async GetShopFullTheme(shopID: string): Promise<GetFullThemeResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shop-themes/s/${encodeURIComponent(shopID)}/full`)
+            return await resp.json() as GetFullThemeResponse
+        }
+
+        public async GetTheme(themeID: string): Promise<Theme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}`)
+            return await resp.json() as Theme
+        }
+
+        public async GetThemeGlobals(themeID: string): Promise<ThemeGlobals> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/globals`)
+            return await resp.json() as ThemeGlobals
+        }
+
+        public async GetThemeVersion(themeID: string, versionID: string): Promise<ThemeVersion> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/versions/${encodeURIComponent(versionID)}`)
+            return await resp.json() as ThemeVersion
+        }
+
+        public async ListComponents(themeID: string): Promise<ListComponentsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/components`)
+            return await resp.json() as ListComponentsResponse
+        }
+
+        public async ListPages(themeID: string): Promise<ListPagesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/pages`)
+            return await resp.json() as ListPagesResponse
+        }
+
+        public async ListShopThemes(shopID: string): Promise<ListShopThemesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shop-themes/s/${encodeURIComponent(shopID)}/list`)
+            return await resp.json() as ListShopThemesResponse
+        }
+
+        public async ListThemeVersions(themeID: string): Promise<ListVersionsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(themeID)}/versions`)
+            return await resp.json() as ListVersionsResponse
+        }
+
+        public async ListThemes(): Promise<ListThemesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes`)
+            return await resp.json() as ListThemesResponse
+        }
+
+        public async RemoveComponentFromPage(pageComponentID: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/page-components/${encodeURIComponent(pageComponentID)}`)
+        }
+
+        public async RemoveThemeFromShop(shopID: string, themeID: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/shop-themes/s/${encodeURIComponent(shopID)}/t/${encodeURIComponent(themeID)}`)
+        }
+
+        public async RestoreThemeVersion(themeID: string, versionID: string): Promise<CreateThemeResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes/${encodeURIComponent(themeID)}/versions/${encodeURIComponent(versionID)}/restore`)
+            return await resp.json() as CreateThemeResponse
+        }
+
+        public async UpdateActiveThemeGlobals(shopID: string, params: UpdateThemeGlobalsParams): Promise<ThemeGlobals> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/shop-themes/s/${encodeURIComponent(shopID)}/active/globals`, JSON.stringify(params))
+            return await resp.json() as ThemeGlobals
+        }
+
+        public async UpdateColors(themeID: string, params: UpdateColorsParams): Promise<ThemeGlobals> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}/globals/colors`, JSON.stringify(params))
+            return await resp.json() as ThemeGlobals
+        }
+
+        public async UpdateComponent(themeID: string, componentID: string, params: UpdateComponentParams): Promise<ThemeComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}/components/${encodeURIComponent(componentID)}`, JSON.stringify(params))
+            return await resp.json() as ThemeComponent
+        }
+
+        public async UpdatePage(themeID: string, pageID: string, params: UpdatePageParams): Promise<ThemePage> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}/pages/${encodeURIComponent(pageID)}`, JSON.stringify(params))
+            return await resp.json() as ThemePage
+        }
+
+        public async UpdatePageComponent(pageComponentID: string, params: UpdatePageComponentParams): Promise<PageComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/page-components/${encodeURIComponent(pageComponentID)}`, JSON.stringify(params))
+            return await resp.json() as PageComponent
+        }
+
+        public async UpdateSpacing(themeID: string, params: UpdateSpacingParams): Promise<ThemeGlobals> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}/globals/spacing`, JSON.stringify(params))
+            return await resp.json() as ThemeGlobals
+        }
+
+        public async UpdateTheme(themeID: string, params: UpdateThemeParams): Promise<Theme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}`, JSON.stringify(params))
+            return await resp.json() as Theme
+        }
+
+        public async UpdateThemeGlobals(themeID: string, params: UpdateThemeGlobalsParams): Promise<ThemeGlobals> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}/globals`, JSON.stringify(params))
+            return await resp.json() as ThemeGlobals
+        }
+
+        public async UpdateTypography(themeID: string, params: UpdateTypographyParams): Promise<ThemeGlobals> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/themes/${encodeURIComponent(themeID)}/globals/typography`, JSON.stringify(params))
+            return await resp.json() as ThemeGlobals
+        }
+    }
+}
+
+// JSONValue represents an arbitrary JSON value.
+export type JSONValue = string | number | boolean | null | JSONValue[] | {[key: string]: JSONValue}
 
 
 function encodeQuery(parts: Record<string, string | string[]>): string {

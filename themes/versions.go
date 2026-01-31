@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"encore.app/themes/models"
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
 	"encore.dev/storage/sqldb"
@@ -17,7 +18,7 @@ type CreateVersionParams struct {
 }
 
 //encore:api auth method=POST path=/themes/:themeID/versions
-func (s *Service) CreateThemeVersion(ctx context.Context, themeID string, params *CreateVersionParams) (*ThemeVersion, error) {
+func (s *Service) CreateThemeVersion(ctx context.Context, themeID string, params *CreateVersionParams) (*models.ThemeVersion, error) {
 	userID, ok := auth.UserID()
 	if !ok {
 		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
@@ -38,7 +39,7 @@ func (s *Service) CreateThemeVersion(ctx context.Context, themeID string, params
 		return nil, err
 	}
 
-	snapshot := ThemeSnapshot{
+	snapshot := models.ThemeSnapshot{
 		Theme:      *theme,
 		Globals:    *globals,
 		Components: componentsResp.Components,
@@ -55,7 +56,7 @@ func (s *Service) CreateThemeVersion(ctx context.Context, themeID string, params
 		createdBy = *params.CreatedBy
 	}
 
-	version := &ThemeVersion{
+	version := &models.ThemeVersion{
 		ID:        versionID,
 		ThemeID:   themeID,
 		Version:   params.Version,
@@ -77,8 +78,8 @@ func (s *Service) CreateThemeVersion(ctx context.Context, themeID string, params
 }
 
 //encore:api public method=GET path=/themes/:themeID/versions/:versionID
-func (s *Service) GetThemeVersion(ctx context.Context, themeID string, versionID string) (*ThemeVersion, error) {
-	var version ThemeVersion
+func (s *Service) GetThemeVersion(ctx context.Context, themeID string, versionID string) (*models.ThemeVersion, error) {
+	var version models.ThemeVersion
 	err := s.db.QueryRow(ctx, `
 		SELECT id, theme_id, version, snapshot, created_by, created_at
 		FROM theme_versions
@@ -97,7 +98,7 @@ func (s *Service) GetThemeVersion(ctx context.Context, themeID string, versionID
 }
 
 type ListVersionsResponse struct {
-	Versions []ThemeVersion `json:"versions"`
+	Versions []models.ThemeVersion `json:"versions"`
 }
 
 //encore:api public method=GET path=/themes/:themeID/versions
@@ -113,9 +114,9 @@ func (s *Service) ListThemeVersions(ctx context.Context, themeID string) (*ListV
 	}
 	defer rows.Close()
 
-	var versions []ThemeVersion
+	var versions []models.ThemeVersion
 	for rows.Next() {
-		var version ThemeVersion
+		var version models.ThemeVersion
 		err := rows.Scan(
 			&version.ID, &version.ThemeID, &version.Version, &version.Snapshot, &version.CreatedBy, &version.CreatedAt,
 		)
@@ -140,7 +141,7 @@ func (s *Service) RestoreThemeVersion(ctx context.Context, themeID string, versi
 		return nil, err
 	}
 
-	var snapshot ThemeSnapshot
+	var snapshot models.ThemeSnapshot
 	if err := json.Unmarshal(version.Snapshot, &snapshot); err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to unmarshal snapshot")
 	}

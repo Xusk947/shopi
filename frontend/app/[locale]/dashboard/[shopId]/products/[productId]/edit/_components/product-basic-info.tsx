@@ -20,8 +20,7 @@ export function ProductBasicInfo({ formData, onChange }: ProductBasicInfoProps) 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold mb-4">Basic Information</h2>
-        
+
         <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="title">Title *</Label>

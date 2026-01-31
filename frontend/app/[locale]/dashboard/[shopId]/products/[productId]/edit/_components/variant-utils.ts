@@ -116,9 +116,19 @@ export function generateVariantsFromOptions(
         image_ids: existing.image_ids || []
       })
     } else {
-      // Create new variant
+      // Create new variant with a STABLE temporary ID based on the combination
+      // This prevents auto-save loops by ensuring the same combination always has the same temp ID
+      const comboKey = combination.map(v => `${v.option_id}:${v.value}`).sort().join("|")
+      // Use a simple hash-like string instead of btoa to avoid Unicode issues
+      let hash = 0
+      for (let i = 0; i < comboKey.length; i++) {
+        hash = ((hash << 5) - hash) + comboKey.charCodeAt(i)
+        hash |= 0
+      }
+      const tempId = `temp-variant-${Math.abs(hash).toString(36)}`
+
       generatedVariants.push({
-        id: `temp-${Date.now()}-${index}-${Math.random().toString(36).substr(2, 9)}`,
+        id: tempId,
         product_id: "",
         title,
         sku: "",
@@ -132,8 +142,8 @@ export function generateVariantsFromOptions(
         requires_shipping: true,
         is_taxable: true,
         position: index,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        created_at: "2000-01-01T00:00:00Z", // Stable timestamp for temp variants
+        updated_at: "2000-01-01T00:00:00Z",
         option_values: combination,
         image_ids: []
       })

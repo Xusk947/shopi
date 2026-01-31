@@ -1,0 +1,152 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Store, Settings, User, LogOut, Package, ShoppingCart, Users, BarChart3, Loader2, PaletteIcon, FileIcon } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { useRouter, usePathname } from "next/navigation"
+import type { shops } from "@/lib/client"
+import { cn } from "@/lib/utils"
+import { toast } from "sonner"
+import { TeamSwitcher } from "./team-switcher"
+import { useShopData } from "@/hooks/use-shop-data"
+
+type Shop = shops.Shop
+
+export function Sidebar() {
+    // ... hooks ...
+    const { activeShop, allShops, loading, locale, shopId, session } = useShopData()
+    const router = useRouter()
+    const pathname = usePathname()
+    const [isCreateOpen, setIsCreateOpen] = useState(false)
+
+    const isActive = (path: string) => pathname?.includes(path)
+
+    const SidebarItem = ({ icon: Icon, label, onClick, active, variant = "default" }: any) => (
+        <Button
+            variant="ghost"
+            onClick={onClick}
+            className={cn(
+                "w-full justify-start h-8 px-2 text-sm font-medium mb-0.5",
+                active
+                    ? "bg-muted/60 text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
+                variant === "destructive" && "text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
+            )}
+        >
+            <Icon className={cn("h-4 w-4 mr-2", active ? "text-foreground" : "text-muted-foreground", variant === "destructive" && "text-red-500")} />
+            {label}
+        </Button>
+    )
+
+    return (
+        <div className="w-[240px] h-screen bg-background flex flex-col fixed left-0 top-0 z-30 transition-all duration-300">
+            <div className="p-3">
+                <TeamSwitcher
+                    activeShop={activeShop}
+                    allShops={allShops}
+                    isLoading={loading}
+                    locale={locale}
+                    onCreateClick={() => setIsCreateOpen(true)}
+                />
+
+                {/* Navigation Items */}
+                <div className="space-y-0.5">
+                    {shopId ? (
+                        <>
+                            <div className="px-2 text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider mb-2 mt-4">
+                                Store Management
+                            </div>
+                            <SidebarItem
+                                icon={Package}
+                                label="Products"
+                                active={isActive('/products')}
+                                onClick={() => router.push(`/${locale}/dashboard/${shopId}`)}
+                            />
+                            <SidebarItem
+                                icon={PaletteIcon}
+                                label="Theme"
+                                active={isActive('/theme')}
+                                onClick={() => router.push(`/${locale}/dashboard/${shopId}/theme`)}
+                            />
+                            <SidebarItem
+                                icon={FileIcon}
+                                label="Pages"
+                                active={isActive('/pages')}
+                                onClick={() => router.push(`/${locale}/dashboard/${shopId}/pages`)}
+                            />
+                            <SidebarItem
+                                icon={ShoppingCart}
+                                label="Orders"
+                                active={isActive('/orders')}
+                                onClick={() => { }}
+                            />
+                            <SidebarItem
+                                icon={Users}
+                                label="Customers"
+                                active={isActive('/customers')}
+                                onClick={() => { }}
+                            />
+                            <SidebarItem
+                                icon={BarChart3}
+                                label="Analytics"
+                                active={isActive('/analytics')}
+                                onClick={() => { }}
+                            />
+
+                            <div className="px-2 text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider mb-2 mt-6">
+                                Configuration
+                            </div>
+                            <SidebarItem
+                                icon={Settings}
+                                label="Settings"
+                                onClick={() => { }}
+                            />
+                        </>
+                    ) : (
+                        <>
+                            <SidebarItem
+                                icon={Store}
+                                label="Shops"
+                                active={pathname === `/${locale}/dashboard`}
+                                onClick={() => router.push(`/${locale}/dashboard`)}
+                            />
+                            <SidebarItem
+                                icon={Settings}
+                                label="Settings"
+                                onClick={() => { }}
+                            />
+                            <SidebarItem
+                                icon={User}
+                                label="Account"
+                                onClick={() => { }}
+                            />
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <div className="mt-auto p-4 border-t border-border/40">
+                <div className="flex items-center gap-3 px-1 py-1">
+                    <div className="h-8 w-8 rounded-full bg-muted border border-border flex items-center justify-center">
+                        <User className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <div className="flex flex-col overflow-hidden">
+                        <span className="text-xs font-medium truncate">{session?.user.name}</span>
+                        <span className="text-[10px] text-muted-foreground truncate">{session?.user.email}</span>
+                    </div>
+                </div>
+                <Button
+                    variant="ghost"
+                    className="w-full justify-start h-8 px-2 text-xs text-muted-foreground hover:text-foreground mt-2"
+                    onClick={() => {/* TODO: Implement logout */ }}
+                >
+                    <LogOut className="h-3.5 w-3.5 mr-2" />
+                    Log out
+                </Button>
+            </div>
+        </div>
+    )
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"encore.app/themes"
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
 	"encore.dev/storage/sqldb"
@@ -74,6 +75,29 @@ func (s *Service) CreateShop(ctx context.Context, params *CreateShopParams) (*Cr
 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to insert shop")
+	}
+
+	// Create default theme and home page for the shop
+	shopTheme, err := themes.GetOrCreateShopTheme(ctx, shop.ID)
+	if err != nil {
+		// Log error but don't fail shop creation
+		// The theme and page can be created later
+		return &CreateShopResponse{Shop: shop}, nil
+	}
+
+	// Create default home page "/"
+	homeTitle := "Home"
+	homeDesc := "Welcome to " + shop.Name
+	_, err = themes.CreatePage(ctx, shopTheme.Theme.ID, &themes.CreatePageParams{
+		Route:       "/",
+		Title:       homeTitle,
+		Description: &homeDesc,
+		IsDynamic:   false,
+		SortOrder:   0,
+	})
+	if err != nil {
+		// Log error but don't fail shop creation
+		// The page can be created later via AI or manually
 	}
 
 	return &CreateShopResponse{Shop: shop}, nil

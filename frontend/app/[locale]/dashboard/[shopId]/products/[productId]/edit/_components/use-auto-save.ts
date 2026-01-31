@@ -9,7 +9,7 @@ interface UseAutoSaveOptions<T> {
 
 export function useAutoSave<T>({ data, onSave, delay = 1000, enabled = true }: UseAutoSaveOptions<T>) {
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
-  const timeoutRef = useRef<NodeJS.Timeout | undefined>()
+  const timeoutRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const previousDataRef = useRef<T | undefined>(undefined)
   const isSavingRef = useRef(false)
   const isInitialMount = useRef(true)
@@ -24,14 +24,14 @@ export function useAutoSave<T>({ data, onSave, delay = 1000, enabled = true }: U
       await onSave(data)
       setStatus("saved")
       previousDataRef.current = data
-      
+
       setTimeout(() => {
         setStatus("idle")
       }, 2000)
     } catch (error) {
       console.error("Auto-save failed:", error)
       setStatus("error")
-      
+
       setTimeout(() => {
         setStatus("idle")
       }, 3000)
@@ -43,6 +43,7 @@ export function useAutoSave<T>({ data, onSave, delay = 1000, enabled = true }: U
   useEffect(() => {
     if (!enabled) {
       isInitialMount.current = true
+      previousDataRef.current = data
       return
     }
 
@@ -56,7 +57,7 @@ export function useAutoSave<T>({ data, onSave, delay = 1000, enabled = true }: U
     const currentDataStr = JSON.stringify(data)
     const previousDataStr = JSON.stringify(previousDataRef.current)
     const dataChanged = currentDataStr !== previousDataStr
-    
+
     if (dataChanged && status !== "saving") {
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current)
