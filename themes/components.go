@@ -21,6 +21,7 @@ type CreateComponentParams struct {
 	Variants      json.RawMessage `json:"variants"`
 	DefaultProps  json.RawMessage `json:"default_props"`
 	Template      json.RawMessage `json:"template"`
+	Schema        json.RawMessage `json:"schema"` // UI schema for theme editor
 	SortOrder     int             `json:"sort_order"`
 }
 
@@ -58,6 +59,9 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 	if params.Template == nil {
 		params.Template = json.RawMessage("{}")
 	}
+	if params.Schema == nil {
+		params.Schema = json.RawMessage(`{"settings":[]}`)
+	}
 
 	component := &models.ThemeComponent{
 		ID:            componentID,
@@ -69,6 +73,7 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 		Variants:      params.Variants,
 		DefaultProps:  params.DefaultProps,
 		Template:      params.Template,
+		Schema:        params.Schema,
 		SortOrder:     params.SortOrder,
 		IsActive:      true,
 		CreatedAt:     now,
@@ -76,9 +81,9 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 	}
 
 	_, err = s.db.Exec(ctx, `
-		INSERT INTO theme_components (id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-	`, component.ID, component.ThemeID, component.ComponentName, component.ComponentType, component.Config, component.Styles, component.Variants, component.DefaultProps, component.Template, component.SortOrder, component.IsActive, component.CreatedAt, component.UpdatedAt)
+		INSERT INTO theme_components (id, theme_id, component_name, component_type, config, styles, variants, default_props, template, schema, sort_order, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+	`, component.ID, component.ThemeID, component.ComponentName, component.ComponentType, component.Config, component.Styles, component.Variants, component.DefaultProps, component.Template, component.Schema, component.SortOrder, component.IsActive, component.CreatedAt, component.UpdatedAt)
 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to create component")
@@ -91,13 +96,13 @@ func (s *Service) CreateComponent(ctx context.Context, themeID string, params *C
 func (s *Service) GetComponent(ctx context.Context, themeID string, componentID string) (*models.ThemeComponent, error) {
 	var component models.ThemeComponent
 	err := s.db.QueryRow(ctx, `
-		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at
+		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, template, schema, sort_order, is_active, created_at, updated_at
 		FROM theme_components
 		WHERE id = $1 AND theme_id = $2
 	`, componentID, themeID).Scan(
 		&component.ID, &component.ThemeID, &component.ComponentName, &component.ComponentType,
 		&component.Config, &component.Styles, &component.Variants, &component.DefaultProps,
-		&component.Template, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
+		&component.Template, &component.Schema, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
 	)
 
 	if err == sqldb.ErrNoRows {
@@ -116,7 +121,7 @@ type ListComponentsResponse struct {
 //encore:api public method=GET path=/themes/:themeID/components
 func (s *Service) ListComponents(ctx context.Context, themeID string) (*ListComponentsResponse, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at
+		SELECT id, theme_id, component_name, component_type, config, styles, variants, default_props, template, schema, sort_order, is_active, created_at, updated_at
 		FROM theme_components
 		WHERE theme_id = $1
 		ORDER BY sort_order ASC, created_at ASC
@@ -132,7 +137,7 @@ func (s *Service) ListComponents(ctx context.Context, themeID string) (*ListComp
 		if err := rows.Scan(
 			&component.ID, &component.ThemeID, &component.ComponentName, &component.ComponentType,
 			&component.Config, &component.Styles, &component.Variants, &component.DefaultProps,
-			&component.Template, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
+			&component.Template, &component.Schema, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
 		); err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to scan component")
 		}
@@ -150,6 +155,7 @@ type UpdateComponentParams struct {
 	Variants      *json.RawMessage `json:"variants,omitempty"`
 	DefaultProps  *json.RawMessage `json:"default_props,omitempty"`
 	Template      *json.RawMessage `json:"template,omitempty"`
+	Schema        *json.RawMessage `json:"schema,omitempty"` // UI schema for theme editor
 	SortOrder     *int             `json:"sort_order,omitempty"`
 	IsActive      *bool            `json:"is_active,omitempty"`
 }
@@ -209,6 +215,11 @@ func (s *Service) UpdateComponent(ctx context.Context, themeID string, component
 		args = append(args, *params.Template)
 		argIdx++
 	}
+	if params.Schema != nil && len(*params.Schema) > 0 {
+		query += `, schema = ` + utils.BuildPlaceholder(argIdx)
+		args = append(args, *params.Schema)
+		argIdx++
+	}
 	if params.SortOrder != nil {
 		query += `, sort_order = ` + utils.BuildPlaceholder(argIdx)
 		args = append(args, *params.SortOrder)
@@ -220,13 +231,13 @@ func (s *Service) UpdateComponent(ctx context.Context, themeID string, component
 		argIdx++
 	}
 
-	query += ` WHERE id = $1 AND theme_id = $2 RETURNING id, theme_id, component_name, component_type, config, styles, variants, default_props, template, sort_order, is_active, created_at, updated_at`
+	query += ` WHERE id = $1 AND theme_id = $2 RETURNING id, theme_id, component_name, component_type, config, styles, variants, default_props, template, schema, sort_order, is_active, created_at, updated_at`
 
 	var component models.ThemeComponent
 	err = s.db.QueryRow(ctx, query, args...).Scan(
 		&component.ID, &component.ThemeID, &component.ComponentName, &component.ComponentType,
 		&component.Config, &component.Styles, &component.Variants, &component.DefaultProps,
-		&component.Template, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
+		&component.Template, &component.Schema, &component.SortOrder, &component.IsActive, &component.CreatedAt, &component.UpdatedAt,
 	)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to update component")

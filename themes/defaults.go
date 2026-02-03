@@ -1,4 +1,4 @@
-package styles
+package themes
 
 import (
 	"encore.app/themes/models"

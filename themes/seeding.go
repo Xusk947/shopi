@@ -6,9 +6,7 @@ import (
 	"time"
 
 	"encore.app/themes/models"
-	"encore.app/themes/ui/components"
-	"encore.app/themes/ui/layouts"
-	"encore.app/themes/ui/styles"
+	"encore.app/themes/ui/templates"
 
 	"encore.dev/beta/errs"
 	"github.com/google/uuid"
@@ -22,42 +20,48 @@ func (s *Service) SeedDefaultTheme(ctx context.Context, themeID string) error {
 			ComponentName: "Product Collection",
 			ComponentType: "product-grid",
 			Config:        json.RawMessage(`{"description": "A collection of products displayed in a grid"}`),
-			Template:      components.ProductGridTemplate,
+			Template:      templates.ProductGridTemplate,
+			Schema:        templates.ProductGridSchema,
 			SortOrder:     0,
 		},
 		{
 			ComponentName: "Hero Section",
 			ComponentType: "hero",
 			Config:        json.RawMessage(`{"description": "A full-width hero section with title, subtitle, and CTA"}`),
-			Template:      components.HeroTemplate,
+			Template:      templates.HeroTemplate,
+			Schema:        templates.HeroSchema,
 			SortOrder:     1,
 		},
 		{
 			ComponentName: "Header",
 			ComponentType: "header",
 			Config:        json.RawMessage(`{"description": "Site header with logo and navigation"}`),
-			Template:      layouts.HeaderTemplate,
+			Template:      templates.HeaderTemplate,
+			Schema:        templates.HeaderSchema,
 			SortOrder:     0,
 		},
 		{
 			ComponentName: "Footer",
 			ComponentType: "footer",
 			Config:        json.RawMessage(`{"description": "Site footer with copyright and links"}`),
-			Template:      layouts.FooterTemplate,
+			Template:      templates.FooterTemplate,
+			Schema:        templates.FooterSchema,
 			SortOrder:     99,
 		},
 		{
 			ComponentName: "Rich Text",
 			ComponentType: "text-block",
 			Config:        json.RawMessage(`{"description": "A section for displaying text content"}`),
-			Template:      components.TextTemplate,
+			Template:      templates.TextTemplate,
+			Schema:        templates.TextSchema,
 			SortOrder:     2,
 		},
 		{
 			ComponentName: "Newsletter",
 			ComponentType: "newsletter",
 			Config:        json.RawMessage(`{"description": "Email subscription form"}`),
-			Template:      components.NewsletterTemplate,
+			Template:      templates.NewsletterTemplate,
+			Schema:        templates.NewsletterSchema,
 			SortOrder:     3,
 		},
 	}
@@ -78,6 +82,11 @@ func (s *Service) SeedDefaultTheme(ctx context.Context, themeID string) error {
 		if err != nil {
 			return err // Propagate error
 		}
+	}
+
+	// Create default layout with header and footer
+	if err := s.createDefaultLayout(ctx, themeID); err != nil {
+		return errs.WrapCode(err, errs.Internal, "failed to create default layout")
 	}
 
 	return nil
@@ -228,11 +237,11 @@ func (s *Service) seedShopPages(ctx context.Context, themeID string) error {
 func (s *Service) createThemeGlobals(ctx context.Context, themeID string) (*models.ThemeGlobals, error) {
 	globalsID := uuid.New().String()
 
-	colorsJSON, _ := json.Marshal(styles.DefaultColors)
-	typographyJSON, _ := json.Marshal(styles.DefaultTypography)
-	spacingJSON, _ := json.Marshal(styles.DefaultSpacing)
-	bordersJSON, _ := json.Marshal(styles.DefaultBorders)
-	shadowsJSON, _ := json.Marshal(styles.DefaultShadows)
+	colorsJSON, _ := json.Marshal(DefaultColors)
+	typographyJSON, _ := json.Marshal(DefaultTypography)
+	spacingJSON, _ := json.Marshal(DefaultSpacing)
+	bordersJSON, _ := json.Marshal(DefaultBorders)
+	shadowsJSON, _ := json.Marshal(DefaultShadows)
 
 	globals := &models.ThemeGlobals{
 		ID:          globalsID,
@@ -257,4 +266,48 @@ func (s *Service) createThemeGlobals(ctx context.Context, themeID string) (*mode
 	}
 
 	return globals, nil
+}
+
+// createDefaultLayout creates a default layout with header and footer components
+func (s *Service) createDefaultLayout(ctx context.Context, themeID string) error {
+	// Fetch header and footer components
+	compsResp, err := s.ListComponents(ctx, themeID)
+	if err != nil {
+		return err
+	}
+
+	// Find header and footer component IDs
+	var headerCompID, footerCompID string
+	for _, c := range compsResp.Components {
+		switch c.ComponentType {
+		case "header":
+			headerCompID = c.ID
+		case "footer":
+			footerCompID = c.ID
+		}
+	}
+
+	// Build header_components and footer_components arrays
+	headerComponents := json.RawMessage("[]")
+	footerComponents := json.RawMessage("[]")
+
+	if headerCompID != "" {
+		headerComponents, _ = json.Marshal([]string{headerCompID})
+	}
+	if footerCompID != "" {
+		footerComponents, _ = json.Marshal([]string{footerCompID})
+	}
+
+	// Create default layout
+	_, err = s.CreateLayout(ctx, themeID, &CreateLayoutParams{
+		Name:             "default",
+		IsDefault:        true,
+		HeaderComponents: &headerComponents,
+		FooterComponents: &footerComponents,
+	})
+	if err != nil {
+		return err
+	}
+
+	return nil
 }

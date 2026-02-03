@@ -46,7 +46,7 @@ func TestCreateShop(t *testing.T) {
 		customSlug := "unique-slug"
 		params := &CreateShopParams{
 			Name: "My Awesome Shop",
-			Slug: &customSlug,
+			Slug: customSlug,
 		}
 		resp, err := service.CreateShop(ctx, params)
 		require.NoError(t, err)
