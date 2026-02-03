@@ -1,4 +1,4 @@
-package themes
+package shops
 
 import (
 	"encore.dev/storage/sqldb"
@@ -9,12 +9,12 @@ type Service struct {
 	db *sqldb.Database
 }
 
-var themesDB = sqldb.NewDatabase("themes", sqldb.DatabaseConfig{
+var shopsDB = sqldb.NewDatabase("shops", sqldb.DatabaseConfig{
 	Migrations: "./migrations",
 })
 
 func initService() (*Service, error) {
 	return &Service{
-		db: themesDB,
+		db: shopsDB,
 	}, nil
 }

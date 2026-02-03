@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Plus, Loader2, ArrowLeft, Palette } from "lucide-react"
+import { Plus, Loader2, ArrowLeft } from "lucide-react"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
 import Client, { Local } from "@/lib/client"
@@ -58,15 +58,7 @@ export function Header() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => router.push(`/${locale}/dashboard/${shopId}/theme`)}
-                        className="h-8 text-xs gap-2 text-muted-foreground"
-                    >
-                        <Palette className="h-3.5 w-3.5" />
-                        Theme
-                    </Button>
+
                     <Button
                         size="sm"
                         onClick={handleCreateProduct}
