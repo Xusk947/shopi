@@ -6,6 +6,13 @@ export function parseDataFromFrontmatter (mdxBody: string): string[] {
   return match[1].split(',').map(s => s.trim()).filter(Boolean)
 }
 
+/** Replaces :id and [id] in route with productId (or placeholder). */
+function replaceIdParam (route: string, productId: string): string {
+  return route
+    .replace(/:id/g, productId)
+    .replace(/\[id\]/g, productId)
+}
+
 export function resolvePreviewPath (
   route: string,
   mdxBody: string,
@@ -13,12 +20,13 @@ export function resolvePreviewPath (
 ): string {
   const data = parseDataFromFrontmatter(mdxBody)
   const needsProduct = data.includes('product')
-  const hasIdParam = route.includes(':id')
-  if (needsProduct && hasIdParam && firstProductId) {
-    return route.replace(/:id/g, firstProductId)
+  const hasIdParam = route.includes(':id') || route.includes('[id]')
+  if (needsProduct && hasIdParam) {
+    return replaceIdParam(route, firstProductId ?? 'no-product')
   }
-  if (needsProduct && hasIdParam && !firstProductId) {
-    return route.replace(/:id/g, 'no-product')
+  // Fallback: route shape looks like product detail but frontmatter wasn't parsed
+  if (hasIdParam && (route.includes('product') || route.includes('products'))) {
+    return replaceIdParam(route, firstProductId ?? 'no-product')
   }
   return route === '/' ? '/' : route
 }

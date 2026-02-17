@@ -20,6 +20,36 @@ const CodeMirror = dynamic(
   }
 )
 
+/**
+ * Removes `//` inline comments from each line unless the `//` appears
+ * inside a string literal (single, double, or template quotes).
+ * MDX forbids `//` comments inside JSX tags; this auto-strips them on save.
+ */
+function stripLineComments (mdx: string): string {
+  return mdx
+    .split('\n')
+    .map(line => {
+      let inSingle = false
+      let inDouble = false
+      let inTemplate = false
+      for (let i = 0; i < line.length - 1; i++) {
+        const ch = line[i]
+        const prev = i > 0 ? line[i - 1] : ''
+        if (ch === "'" && !inDouble && !inTemplate && prev !== '\\') {
+          inSingle = !inSingle
+        } else if (ch === '"' && !inSingle && !inTemplate && prev !== '\\') {
+          inDouble = !inDouble
+        } else if (ch === '`' && !inSingle && !inDouble && prev !== '\\') {
+          inTemplate = !inTemplate
+        } else if (ch === '/' && line[i + 1] === '/' && !inSingle && !inDouble && !inTemplate) {
+          return line.slice(0, i).trimEnd()
+        }
+      }
+      return line
+    })
+    .join('\n')
+}
+
 type Props = {
   open: boolean
   title: string
@@ -50,7 +80,7 @@ export function MdxEditModal ({ open, title, initialBody, onSave, onClose }: Pro
   const handleSave = async () => {
     setSaving(true)
     try {
-      await onSave(body)
+      await onSave(stripLineComments(body))
       setIsDirty(false)
     } finally {
       setSaving(false)

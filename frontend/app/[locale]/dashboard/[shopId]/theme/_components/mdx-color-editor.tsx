@@ -84,7 +84,40 @@ export function extractColorEntries (mdxBody: string): ColorEntry[] {
   return result
 }
 
+// shadcn semantic colors → CSS custom properties
+// These are the variable names from globals.css / @theme inline
+const SHADCN_VARS: Record<string, string> = {
+  foreground:             'var(--foreground)',
+  background:             'var(--background)',
+  primary:                'var(--primary)',
+  'primary-foreground':   'var(--primary-foreground)',
+  secondary:              'var(--secondary)',
+  'secondary-foreground': 'var(--secondary-foreground)',
+  muted:                  'var(--muted)',
+  'muted-foreground':     'var(--muted-foreground)',
+  accent:                 'var(--accent)',
+  'accent-foreground':    'var(--accent-foreground)',
+  destructive:            'var(--destructive)',
+  card:                   'var(--card)',
+  'card-foreground':      'var(--card-foreground)',
+  popover:                'var(--popover)',
+  'popover-foreground':   'var(--popover-foreground)',
+  border:                 'var(--border)',
+  input:                  'var(--input)',
+  ring:                   'var(--ring)',
+}
+
 function ColorSwatch ({ color, className }: { color: string; className?: string }) {
+  const cssVar = SHADCN_VARS[color]
+  if (cssVar) {
+    return (
+      <span
+        className={cn('inline-block h-4 w-4 rounded border border-border shrink-0', className)}
+        style={{ background: cssVar }}
+        title={`var(--${color})`}
+      />
+    )
+  }
   const hex = TW[color]
   if (!hex || hex === 'transparent') {
     return (

@@ -12,6 +12,16 @@ import {
 } from '@/components/ui/card'
 import { VariantSelector } from '@/components/product/variant-selector'
 import {
+  OptionList,
+  OptionGroup,
+  OptionGroupLabel,
+  OptionValueList,
+  OptionValueLink,
+  OptionValueText,
+  OptionValueWhenSelected,
+  OptionValueWhenUnselected
+} from '@/components/product/option-selector'
+import {
   ProductGallery,
   ProductGalleryWhenEmpty,
   ProductGalleryWhenHasImages,
@@ -82,6 +92,15 @@ const baseComponentsForFragments = {
   CardContent,
   CardFooter,
   VariantSelector,
+  // SDUI compound option selector — logic in TS, visual in MDX
+  OptionList,
+  OptionGroup,
+  OptionGroupLabel,
+  OptionValueList,
+  OptionValueLink,
+  OptionValueText,
+  OptionValueWhenSelected,
+  OptionValueWhenUnselected,
   ProductGallery,
   ProductGalleryWhenEmpty,
   ProductGalleryWhenHasImages,

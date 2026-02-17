@@ -13,16 +13,12 @@ export type ThemeEditorDataError = {
   error: string
 }
 
+/** First active product ID for theme editor preview (storefront only shows active). */
 export async function getFirstProductId (shopId: string): Promise<string | null> {
   const client = await getClient()
   if (!client) return null
   try {
-    const res = await client.products.ListProducts({
-      ShopID: shopId,
-      Limit: 1,
-      Offset: 0,
-      Status: ''
-    })
+    const res = await client.products.ListShopProducts(shopId)
     const first = res.products?.[0]
     return first?.id ?? null
   } catch {
@@ -148,6 +144,64 @@ export async function setShopTheme (
     return { ok: true }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to set shop theme'
+    return { error: message }
+  }
+}
+
+/**
+ * Full import: overwrites all pages, components and visual settings of the
+ * current theme with the target template, then switches the shop to it.
+ */
+export async function resetShopToTheme (
+  shopId: string,
+  currentThemeName: string,
+  targetThemeName: string
+): Promise<{ ok: true } | { error: string }> {
+  const client = await getClient()
+  if (!client) return { error: 'unauthenticated' }
+  try {
+    const full = await client.shops.GetThemeFull(targetThemeName)
+
+    await Promise.all([
+      // Pages
+      ...(full.pages ?? []).map(p =>
+        client.shops.UpdateThemePage(currentThemeName, {
+          route: p.route,
+          name: p.name ?? p.route,
+          mdx_body: p.mdx_body ?? ''
+        })
+      ),
+      // Components
+      ...(full.components ?? []).map(c =>
+        client.shops.UpdateThemeComponent(currentThemeName, {
+          component_key: c.component_key,
+          mdx_body: c.mdx_body ?? ''
+        })
+      )
+    ])
+
+    // Reset visual settings from template defaults
+    const { theme } = full
+    await client.shops.UpdateTheme(shopId, {
+      primary_color: theme.primary_color,
+      background_color: theme.background_color,
+      accent_color: theme.accent_color,
+      text_color: theme.text_color,
+      text_muted_color: theme.text_muted_color,
+      font_heading: theme.font_heading,
+      font_body: theme.font_body,
+      header_style: theme.header_style,
+      border_radius: theme.border_radius
+    })
+
+    // Switch shop to the target theme if different
+    if (targetThemeName !== currentThemeName) {
+      await client.shops.SetShopTheme(shopId, { theme_name: targetThemeName })
+    }
+
+    return { ok: true }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to import theme'
     return { error: message }
   }
 }

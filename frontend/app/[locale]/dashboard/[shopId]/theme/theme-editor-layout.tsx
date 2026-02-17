@@ -215,6 +215,7 @@ export function ThemeEditorLayout ({
 
           <Panel defaultSize="300px" minSize="220px" maxSize="480px" id="inspector">
             <ThemeEditorInspector
+              shopId={shopId}
               selection={selection}
               selectedPage={selectedPage}
               selectedComponent={selectedComponent}

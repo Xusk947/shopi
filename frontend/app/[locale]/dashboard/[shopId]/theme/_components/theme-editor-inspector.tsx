@@ -8,6 +8,7 @@ import type { ThemeVisualFields } from './theme-visual-settings'
 import { TranslationEditor } from './translation-editor'
 import { MdxColorEditor } from './mdx-color-editor'
 import { MdxRadiusEditor } from './mdx-radius-editor'
+import { ThemeImporter } from './theme-importer'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { updateThemePage, updateThemeComponent } from '../actions'
@@ -18,6 +19,7 @@ export type MdxModalPayload =
   | { type: 'component'; componentKey: string; mdxBody: string }
 
 type Props = {
+  shopId: string
   selection: Selection
   selectedPage: shops.ThemePage | null
   selectedComponent: shops.ThemeComponent | null
@@ -33,6 +35,7 @@ type Props = {
 }
 
 export function ThemeEditorInspector ({
+  shopId,
   selection,
   selectedPage,
   selectedComponent,
@@ -170,12 +173,6 @@ export function ThemeEditorInspector ({
             </div>
           )}
 
-          {/* Available themes note */}
-          {themesList.length > 0 && (
-            <p className="text-xs text-muted-foreground pt-2 border-t border-border">
-              Themes: {themesList.map(t => t.name).join(', ')}
-            </p>
-          )}
         </TabsContent>
 
         {/* ── Translations tab ── */}
@@ -220,9 +217,18 @@ export function ThemeEditorInspector ({
         </TabsContent>
 
         {/* ── Theme tab ── */}
-        <TabsContent value="theme" className="flex-1 min-h-0 overflow-y-auto m-0 p-3 space-y-3">
+        <TabsContent value="theme" className="flex-1 min-h-0 overflow-y-auto m-0 p-3 space-y-5">
           <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Visual settings</p>
           <ThemeVisualSettings shopTheme={shopTheme} onSave={onVisualSave} />
+
+          <div className="border-t border-border pt-4">
+            <ThemeImporter
+              shopId={shopId}
+              currentThemeName={themeName}
+              themesList={themesList}
+              onDone={onPreviewRefresh}
+            />
+          </div>
         </TabsContent>
       </Tabs>
     </aside>

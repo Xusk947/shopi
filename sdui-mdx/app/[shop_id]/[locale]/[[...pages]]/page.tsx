@@ -58,8 +58,15 @@ export default async function ShopPage ({ params, searchParams }: Props) {
   }
 
   if (dataKeys.includes('product')) {
-    const productId = routeParams.id
+    let productId = routeParams.id
     if (!productId) notFound()
+    // Theme editor may send "no-product" when shop has no products; use first active product
+    if (productId === 'no-product' && isEditorMode) {
+      const list = await listProductsWithImagesCached(shop_id)()
+      const firstId = list[0]?.id
+      if (!firstId) notFound()
+      productId = firstId
+    }
     const product = await getProductCached(shop_id, productId)()
     if (!product) notFound()
 

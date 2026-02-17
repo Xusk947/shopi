@@ -1,0 +1,32 @@
+{/*
+  ProductOptions — MDX-first variant selector for the Nike theme.
+
+  All logic (variant matching, URL building, selected state) is handled by
+  the <OptionList> compound component in TypeScript.
+  Everything here is pure layout + styling — no TypeScript required.
+
+  To customise the look, change the Tailwind classes below.
+  To add a new visual style (e.g. color swatches), swap <OptionValueLink> for
+  a custom element while keeping the same compound-component structure.
+*/}
+
+<OptionList
+  product={product}
+  selectedVariantId={selectedVariantId}
+  productBaseUrl={productBaseUrl}
+  className="space-y-5"
+>
+  <OptionGroup>
+    <p className="text-sm font-medium text-muted-foreground mb-2">
+      <OptionGroupLabel />
+    </p>
+
+    <OptionValueList className="flex flex-wrap gap-2">
+      <OptionValueLink
+        className="inline-flex items-center justify-center min-w-[2.5rem] px-3 py-2 rounded-md text-sm font-medium border transition-colors"
+        activeClassName="border-foreground bg-foreground text-background"
+        inactiveClassName="border-input bg-background hover:bg-muted hover:border-muted-foreground/30"
+      />
+    </OptionValueList>
+  </OptionGroup>
+</OptionList>
