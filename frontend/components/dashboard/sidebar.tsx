@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Store, Settings, User, LogOut, Package, ShoppingCart, Users, BarChart3, Loader2, ExternalLink } from "lucide-react"
+import { Store, Settings, User, LogOut, Package, ShoppingCart, Users, BarChart3, Loader2, ExternalLink, Palette } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -100,6 +100,12 @@ export function Sidebar() {
                             <div className="px-2 text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider mb-2 mt-6">
                                 Configuration
                             </div>
+                            <SidebarItem
+                                icon={Palette}
+                                label="Theme"
+                                active={isActive('/theme')}
+                                onClick={() => router.push(`/${locale}/dashboard/${shopId}/theme`)}
+                            />
                             <SidebarItem
                                 icon={Settings}
                                 label="Settings"

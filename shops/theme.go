@@ -2,10 +2,12 @@ package shops
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
+	"encore.dev/storage/sqldb"
 )
 
 // Theme holds storefront theme (Nike-style: dark header, light content, minimal).
@@ -58,7 +60,7 @@ func (s *Service) GetTheme(ctx context.Context, shopID string) (*Theme, error) {
 		&t.HeaderStyle, &t.BorderRadius, &t.CreatedAt, &t.UpdatedAt,
 	)
 	if err != nil {
-		if err == errNoRows {
+		if errors.Is(err, sqldb.ErrNoRows) {
 			return s.themeWithDefaults(shopID), nil
 		}
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get theme")
@@ -90,8 +92,8 @@ func (s *Service) UpdateTheme(ctx context.Context, shopID string, params *Update
 	var shopUserID string
 	err := s.db.QueryRow(ctx, `SELECT user_id FROM shops WHERE id = $1`, shopID).Scan(&shopUserID)
 	if err != nil {
-		if err == errNoRows {
-			return nil, errs.NotFound
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return nil, &errs.Error{Code: errs.NotFound, Message: "shop not found"}
 		}
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get shop")
 	}
@@ -99,40 +101,68 @@ func (s *Service) UpdateTheme(ctx context.Context, shopID string, params *Update
 		return nil, &errs.Error{Code: errs.PermissionDenied, Message: "not the shop owner"}
 	}
 
+	cur, _ := s.GetTheme(ctx, shopID)
+	if cur == nil {
+		cur = s.themeWithDefaults(shopID)
+	}
+	applyThemeParams(cur, params)
 	now := time.Now()
+
 	_, err = s.db.Exec(ctx, `
 		INSERT INTO shop_themes (
 			shop_id, primary_color, background_color, accent_color, text_color, text_muted_color,
 			font_heading, font_body, header_style, border_radius, created_at, updated_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
 		ON CONFLICT (shop_id) DO UPDATE SET
-			primary_color    = COALESCE($2, shop_themes.primary_color),
-			background_color = COALESCE($3, shop_themes.background_color),
-			accent_color     = COALESCE($4, shop_themes.accent_color),
-			text_color       = COALESCE($5, shop_themes.text_color),
-			text_muted_color = COALESCE($6, shop_themes.text_muted_color),
-			font_heading     = COALESCE($7, shop_themes.font_heading),
-			font_body        = COALESCE($8, shop_themes.font_body),
-			header_style     = COALESCE($9, shop_themes.header_style),
-			border_radius    = COALESCE($10, shop_themes.border_radius),
-			updated_at       = $11
-	`, shopID,
-		ptrOr(params.PrimaryColor, defaultTheme.PrimaryColor),
-		ptrOr(params.BackgroundColor, defaultTheme.BackgroundColor),
-		ptrOr(params.AccentColor, defaultTheme.AccentColor),
-		ptrOr(params.TextColor, defaultTheme.TextColor),
-		ptrOr(params.TextMutedColor, defaultTheme.TextMutedColor),
-		ptrOr(params.FontHeading, defaultTheme.FontHeading),
-		ptrOr(params.FontBody, defaultTheme.FontBody),
-		ptrOr(params.HeaderStyle, defaultTheme.HeaderStyle),
-		ptrOr(params.BorderRadius, defaultTheme.BorderRadius),
-		now,
-	)
+			primary_color = EXCLUDED.primary_color,
+			background_color = EXCLUDED.background_color,
+			accent_color = EXCLUDED.accent_color,
+			text_color = EXCLUDED.text_color,
+			text_muted_color = EXCLUDED.text_muted_color,
+			font_heading = EXCLUDED.font_heading,
+			font_body = EXCLUDED.font_body,
+			header_style = EXCLUDED.header_style,
+			border_radius = EXCLUDED.border_radius,
+			updated_at = EXCLUDED.updated_at
+	`, shopID, cur.PrimaryColor, cur.BackgroundColor, cur.AccentColor, cur.TextColor, cur.TextMutedColor,
+		cur.FontHeading, cur.FontBody, cur.HeaderStyle, cur.BorderRadius, now, now)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to update theme")
 	}
-
 	return s.GetTheme(ctx, shopID)
+}
+
+func applyThemeParams(t *Theme, p *UpdateThemeParams) {
+	if p == nil {
+		return
+	}
+	if p.PrimaryColor != nil {
+		t.PrimaryColor = *p.PrimaryColor
+	}
+	if p.BackgroundColor != nil {
+		t.BackgroundColor = *p.BackgroundColor
+	}
+	if p.AccentColor != nil {
+		t.AccentColor = *p.AccentColor
+	}
+	if p.TextColor != nil {
+		t.TextColor = *p.TextColor
+	}
+	if p.TextMutedColor != nil {
+		t.TextMutedColor = *p.TextMutedColor
+	}
+	if p.FontHeading != nil {
+		t.FontHeading = *p.FontHeading
+	}
+	if p.FontBody != nil {
+		t.FontBody = *p.FontBody
+	}
+	if p.HeaderStyle != nil {
+		t.HeaderStyle = *p.HeaderStyle
+	}
+	if p.BorderRadius != nil {
+		t.BorderRadius = *p.BorderRadius
+	}
 }
 
 func (s *Service) themeWithDefaults(shopID string) *Theme {
@@ -141,9 +171,3 @@ func (s *Service) themeWithDefaults(shopID string) *Theme {
 	return &t
 }
 
-func ptrOr[T any](p *T, fallback T) T {
-	if p != nil {
-		return *p
-	}
-	return fallback
-}

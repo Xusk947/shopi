@@ -1,0 +1,6 @@
+<div className="flex flex-col min-h-screen">
+  <ShopHeader shop={shop} shopId={shopId} locale={locale} cartLinkLabel={cartLinkLabel} cartCountLabel={cartCountLabel} productsLinkLabel={productsLinkLabel} />
+  {children}
+  <ShopFooter footerCopyright={footerCopyright} />
+  {afterFooter ?? null}
+</div>

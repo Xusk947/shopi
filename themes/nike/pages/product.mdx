@@ -1,0 +1,24 @@
+---
+route: /products/:id
+data: [shop, product]
+---
+
+<ShopLayout shop={shop} footerCopyright={footerCopyright}>
+  <main className="container mx-auto px-4 py-8 flex-1 max-w-4xl">
+    <Link href={`/${shopId}/${locale}`} className="text-sm text-muted-foreground hover:underline mb-4 inline-block">
+      ← {t('product.back')}
+    </Link>
+
+    <div className="grid gap-8 md:grid-cols-2">
+      <ProductImage product={product} t={t} />
+
+      <ProductDetails
+        product={product}
+        selectedVariant={selectedVariant}
+        selectedVariantId={selectedVariantId}
+        productBaseUrl={productBaseUrl}
+        t={t}
+      />
+    </div>
+  </main>
+</ShopLayout>

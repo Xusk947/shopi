@@ -18,6 +18,7 @@ type Shop struct {
 	Slug        string    `json:"slug"`
 	Description *string   `json:"description"`
 	LogoURL     *string   `json:"logo_url"`
+	ThemeID     *string   `json:"theme_id,omitempty"`
 	IsActive    bool      `json:"is_active"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -91,10 +92,10 @@ func (s *Service) CreateShop(ctx context.Context, params *CreateShopParams) (*Cr
 func (s *Service) GetShop(ctx context.Context, shopID string) (*Shop, error) {
 	var shop Shop
 	err := s.db.QueryRow(ctx, `
-		SELECT id, user_id, name, slug, description, logo_url, is_active, created_at, updated_at
+		SELECT id, user_id, name, slug, description, logo_url, theme_id, is_active, created_at, updated_at
 		FROM shops
 		WHERE id = $1
-	`, shopID).Scan(&shop.ID, &shop.UserID, &shop.Name, &shop.Slug, &shop.Description, &shop.LogoURL, &shop.IsActive, &shop.CreatedAt, &shop.UpdatedAt)
+	`, shopID).Scan(&shop.ID, &shop.UserID, &shop.Name, &shop.Slug, &shop.Description, &shop.LogoURL, &shop.ThemeID, &shop.IsActive, &shop.CreatedAt, &shop.UpdatedAt)
 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.NotFound, "shop not found")
@@ -145,7 +146,7 @@ func (s *Service) ListUserShops(ctx context.Context) (*ListUserShopsResponse, er
 	}
 
 	rows, err := s.db.Query(ctx, `
-		SELECT id, user_id, name, slug, description, logo_url, is_active, created_at, updated_at
+		SELECT id, user_id, name, slug, description, logo_url, theme_id, is_active, created_at, updated_at
 		FROM shops
 		WHERE user_id = $1
 		ORDER BY created_at DESC
@@ -158,7 +159,7 @@ func (s *Service) ListUserShops(ctx context.Context) (*ListUserShopsResponse, er
 	var shops []Shop
 	for rows.Next() {
 		var shop Shop
-		if err := rows.Scan(&shop.ID, &shop.UserID, &shop.Name, &shop.Slug, &shop.Description, &shop.LogoURL, &shop.IsActive, &shop.CreatedAt, &shop.UpdatedAt); err != nil {
+		if err := rows.Scan(&shop.ID, &shop.UserID, &shop.Name, &shop.Slug, &shop.Description, &shop.LogoURL, &shop.ThemeID, &shop.IsActive, &shop.CreatedAt, &shop.UpdatedAt); err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to scan shop")
 		}
 		shops = append(shops, shop)
