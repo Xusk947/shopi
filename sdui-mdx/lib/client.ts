@@ -764,6 +764,17 @@ export namespace products {
 }
 
 export namespace shops {
+    export interface AddThemeComponentParams {
+        "component_key": string
+        "mdx_body": string
+    }
+
+    export interface AddThemePageParams {
+        route: string
+        name: string
+        "mdx_body": string
+    }
+
     export interface CreateShopParams {
         name: string
         description: string
@@ -775,8 +786,37 @@ export namespace shops {
         shop: Shop
     }
 
+    export interface ImportThemeComponentItem {
+        "component_key": string
+        "mdx_body": string
+    }
+
+    export interface ImportThemePageItem {
+        route: string
+        name: string
+        "mdx_body": string
+    }
+
+    /**
+     * ImportThemeParams imports a theme from MDX (e.g. from folder themes/nike).
+     */
+    export interface ImportThemeParams {
+        name: string
+        visual: ThemeVisualParams
+        pages: ImportThemePageItem[]
+        components: ImportThemeComponentItem[]
+    }
+
+    export interface ListThemesResponse {
+        themes: ThemeRecord[]
+    }
+
     export interface ListUserShopsResponse {
         shops: Shop[]
+    }
+
+    export interface SetShopThemeParams {
+        "theme_name": string
     }
 
     export interface Shop {
@@ -786,9 +826,117 @@ export namespace shops {
         slug: string
         description: string
         "logo_url": string
+        "theme_id": string
         "is_active": boolean
         "created_at": string
         "updated_at": string
+    }
+
+    /**
+     * Theme holds storefront theme (Nike-style: dark header, light content, minimal).
+     * Frontend maps these to CSS variables.
+     */
+    export interface Theme {
+        "shop_id": string
+        "primary_color": string
+        "background_color": string
+        "accent_color": string
+        "text_color": string
+        "text_muted_color": string
+        "font_heading": string
+        "font_body": string
+        "header_style": string
+        "border_radius": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    /**
+     * ThemeComponent is one MDX component (key + body), e.g. "shop/header".
+     */
+    export interface ThemeComponent {
+        id: string
+        "theme_id": string
+        "component_key": string
+        "mdx_body": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    /**
+     * ThemeFull is theme + all pages + all components (for storefront).
+     */
+    export interface ThemeFull {
+        theme: ThemeRecord
+        pages: ThemePage[]
+        components: ThemeComponent[]
+    }
+
+    /**
+     * ThemePage is one MDX page (route + body).
+     */
+    export interface ThemePage {
+        id: string
+        "theme_id": string
+        route: string
+        name: string
+        "mdx_body": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    /**
+     * ThemeRecord is a named theme (e.g. "nike") with visual settings.
+     */
+    export interface ThemeRecord {
+        id: string
+        name: string
+        "primary_color": string
+        "background_color": string
+        "accent_color": string
+        "text_color": string
+        "text_muted_color": string
+        "font_heading": string
+        "font_body": string
+        "header_style": string
+        "border_radius": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ThemeVisualParams {
+        "primary_color": string
+        "background_color": string
+        "accent_color": string
+        "text_color": string
+        "text_muted_color": string
+        "font_heading": string
+        "font_body": string
+        "header_style": string
+        "border_radius": string
+    }
+
+    export interface UpdateThemeComponentParams {
+        "component_key": string
+        "mdx_body": string
+    }
+
+    export interface UpdateThemePageParams {
+        route: string
+        name: string
+        "mdx_body": string
+    }
+
+    export interface UpdateThemeParams {
+        "primary_color": string
+        "background_color": string
+        "accent_color": string
+        "text_color": string
+        "text_muted_color": string
+        "font_heading": string
+        "font_body": string
+        "header_style": string
+        "border_radius": string
     }
 
     export class ServiceClient {
@@ -796,9 +944,38 @@ export namespace shops {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.AddThemeComponent = this.AddThemeComponent.bind(this)
+            this.AddThemePage = this.AddThemePage.bind(this)
             this.CreateShop = this.CreateShop.bind(this)
             this.GetShop = this.GetShop.bind(this)
+            this.GetShopThemeFull = this.GetShopThemeFull.bind(this)
+            this.GetTheme = this.GetTheme.bind(this)
+            this.GetThemeFull = this.GetThemeFull.bind(this)
+            this.ImportTheme = this.ImportTheme.bind(this)
+            this.ListThemes = this.ListThemes.bind(this)
             this.ListUserShops = this.ListUserShops.bind(this)
+            this.SetShopTheme = this.SetShopTheme.bind(this)
+            this.UpdateTheme = this.UpdateTheme.bind(this)
+            this.UpdateThemeComponent = this.UpdateThemeComponent.bind(this)
+            this.UpdateThemePage = this.UpdateThemePage.bind(this)
+        }
+
+        /**
+         * AddThemeComponent adds a component to a theme.
+         */
+        public async AddThemeComponent(name: string, params: AddThemeComponentParams): Promise<ThemeComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes/${encodeURIComponent(name)}/components`, JSON.stringify(params))
+            return await resp.json() as ThemeComponent
+        }
+
+        /**
+         * AddThemePage adds a page to a theme (e.g. user adds /about). Auth: theme must exist; we allow any authenticated user for now.
+         */
+        public async AddThemePage(name: string, params: AddThemePageParams): Promise<ThemePage> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/themes/${encodeURIComponent(name)}/pages`, JSON.stringify(params))
+            return await resp.json() as ThemePage
         }
 
         /**
@@ -820,12 +997,94 @@ export namespace shops {
         }
 
         /**
+         * GetShopThemeFull returns the active theme for a shop with all pages and components.
+         * If the shop has no explicit theme assigned, we fall back to the default "nike" theme.
+         */
+        public async GetShopThemeFull(shopID: string): Promise<ThemeFull> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/theme-full`)
+            return await resp.json() as ThemeFull
+        }
+
+        /**
+         * GetTheme returns the theme for a shop. If none is stored, returns Nike-like defaults.
+         */
+        public async GetTheme(shopID: string): Promise<Theme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/theme`)
+            return await resp.json() as Theme
+        }
+
+        /**
+         * GetThemeFull returns theme by name with all pages and components (for storefront).
+         */
+        public async GetThemeFull(name: string): Promise<ThemeFull> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(name)}/full`)
+            return await resp.json() as ThemeFull
+        }
+
+        /**
+         * ImportTheme creates or replaces a theme by name. Auth required. Used to seed "nike" from MDX files.
+         */
+        public async ImportTheme(params: ImportThemeParams): Promise<ThemeRecord> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/admin/themes/import`, JSON.stringify(params))
+            return await resp.json() as ThemeRecord
+        }
+
+        /**
+         * ListThemes returns all theme names.
+         */
+        public async ListThemes(): Promise<ListThemesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes`)
+            return await resp.json() as ListThemesResponse
+        }
+
+        /**
          * ListUserShops lists all shops owned by the authenticated user.
          */
         public async ListUserShops(): Promise<ListUserShopsResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/user/shops`)
             return await resp.json() as ListUserShopsResponse
+        }
+
+        /**
+         * SetShopTheme sets the theme for a shop (by theme name). Caller must own the shop.
+         */
+        public async SetShopTheme(shopID: string, params: SetShopThemeParams): Promise<Shop> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/shops/${encodeURIComponent(shopID)}/theme-name`, JSON.stringify(params))
+            return await resp.json() as Shop
+        }
+
+        /**
+         * UpdateTheme updates the storefront theme for a shop. Caller must own the shop.
+         */
+        public async UpdateTheme(shopID: string, params: UpdateThemeParams): Promise<Theme> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/shops/${encodeURIComponent(shopID)}/theme`, JSON.stringify(params))
+            return await resp.json() as Theme
+        }
+
+        /**
+         * UpdateThemeComponent updates a theme component by key (key in body).
+         */
+        public async UpdateThemeComponent(name: string, params: UpdateThemeComponentParams): Promise<ThemeComponent> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/themes/${encodeURIComponent(name)}/components`, JSON.stringify(params))
+            return await resp.json() as ThemeComponent
+        }
+
+        /**
+         * UpdateThemePage updates a theme page by route (route in body).
+         */
+        public async UpdateThemePage(name: string, params: UpdateThemePageParams): Promise<ThemePage> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/themes/${encodeURIComponent(name)}/pages`, JSON.stringify(params))
+            return await resp.json() as ThemePage
         }
     }
 }

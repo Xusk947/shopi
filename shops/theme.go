@@ -125,7 +125,7 @@ func (s *Service) UpdateTheme(ctx context.Context, shopID string, params *Update
 			border_radius = EXCLUDED.border_radius,
 			updated_at = EXCLUDED.updated_at
 	`, shopID, cur.PrimaryColor, cur.BackgroundColor, cur.AccentColor, cur.TextColor, cur.TextMutedColor,
-		cur.FontHeading, cur.FontBody, cur.HeaderStyle, cur.BorderRadius, now, now)
+		cur.FontHeading, cur.FontBody, cur.HeaderStyle, cur.BorderRadius, now)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to update theme")
 	}

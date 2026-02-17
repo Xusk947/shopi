@@ -7,6 +7,9 @@ import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 
 const thisDir = dirname(fileURLToPath(import.meta.url))
+// NOTE: The legacy file-based MDX content under content/mdx has been removed.
+// We now load MDX templates from the Encore backend (themes service) where
+// themes, pages and components are stored in the database.
 const CONTENT_DIR = join(process.cwd(), 'content', 'mdx')
 const COMPONENTS_DIR = join(CONTENT_DIR, 'components')
 const COMPONENTS_DIR_FALLBACK = join(thisDir, '..', 'content', 'mdx', 'components')
@@ -53,25 +56,33 @@ function matchRoute (path: string, pattern: string): Record<string, string> | nu
   return params
 }
 
-let pagesCache: PageConfig[] | null = null
+type ThemeFullFromApi = {
+  theme: unknown
+  pages: Array<{ route: string; name?: string; mdx_body: string }>
+  components: Array<{ component_key: string; mdx_body: string }>
+}
 
-async function loadPages (): Promise<PageConfig[]> {
-  if (pagesCache) return pagesCache
-  const files = await readdir(CONTENT_DIR)
-  const mdxFiles = files.filter(f => f.endsWith('.mdx')) // only top-level .mdx, not components/
+async function loadThemeForShop (shopId: string): Promise<ThemeFullFromApi> {
+  const { default: Client, Local } = await import('./client')
+  const client = new Client(Local)
+  const full = await client.shops.GetShopThemeFull(shopId) as ThemeFullFromApi
+  return full
+}
+
+async function loadPages (shopId: string): Promise<PageConfig[]> {
+  const full = await loadThemeForShop(shopId)
   const pages: PageConfig[] = []
-  for (const filename of mdxFiles) {
-    const raw = await readFile(join(CONTENT_DIR, filename), 'utf-8')
-    const parsed = parseFrontmatter(raw)
-    if (parsed && parsed.route && Array.isArray(parsed.data)) {
-      pages.push({
-        route: parsed.route,
-        data: parsed.data as PageDataKey[],
-        filename
-      })
-    }
+  for (const p of full.pages) {
+    const parsed = parseFrontmatter(p.mdx_body)
+    const route = parsed?.route || p.route
+    const data = parsed?.data ?? ['shop'] // default to shop data if not specified
+    pages.push({
+      route,
+      data: data as PageDataKey[],
+      filename: p.route // we use route as identifier when fetching body from backend
+    })
   }
-  pagesCache = pages
+
   return pages
 }
 
@@ -83,13 +94,15 @@ function routeSegmentCount (route: string): number {
 /**
  * Returns which page to render for the given path and dynamic params.
  * Сначала точное совпадение, затем паттерны — при этом более длинные (специфичные) маршруты проверяются раньше, чтобы /products/:id/v2 не перехватывался маршрутом /products/:id.
+ *
+ * Theme is resolved per shop: shopId → active theme (via shops.GetShopThemeFull).
  */
-export async function getPageForPath (path: string): Promise<{
+export async function getPageForPath (shopId: string, path: string): Promise<{
   filename: string
   data: PageDataKey[]
   params: Record<string, string>
 } | null> {
-  const pages = await loadPages()
+  const pages = await loadPages(shopId)
   const pathNorm = path === '' ? '/' : path.startsWith('/') ? path : `/${path}`
 
   // Exact match first
@@ -106,21 +119,18 @@ export async function getPageForPath (path: string): Promise<{
   return null
 }
 
-const bodyCache: Record<string, string> = {}
-
 /**
  * Returns MDX source without frontmatter (body only). Cached per filename.
  */
-export async function getMdxBody (filename: string): Promise<string> {
-  if (bodyCache[filename]) return bodyCache[filename]
-  let raw: string
-  try {
-    raw = await readFile(join(CONTENT_DIR, filename), 'utf-8')
-  } catch {
-    raw = await readFile(join(thisDir, '..', 'content', 'mdx', filename), 'utf-8')
-  }
-  const stripped = raw.replace(FRONTMATTER_RE, '').trimStart()
-  bodyCache[filename] = stripped
+export async function getMdxBody (shopId: string, filename: string): Promise<string> {
+  // When using DB-backed themes we treat filename as the page route and
+  // fetch the MDX body from the active theme for this shop.
+  const full = await loadThemeForShop(shopId)
+
+  const page = full.pages.find(p => p.route === filename)
+  if (!page) throw new Error(`MDX page not found for route ${filename}`)
+
+  const stripped = page.mdx_body.replace(FRONTMATTER_RE, '').trimStart()
   return stripped
 }
 
@@ -148,8 +158,6 @@ function relativePathToComponentName (relativePath: string): string {
   const dirPrefix = dirs.map(segmentToPascal).join('')
   return dirPrefix + filenameToComponentName(file)
 }
-
-let componentsCache: Record<string, string> | null = null
 
 /**
  * Recursively collects .mdx files from dir; keys = relative paths (with /), values = full path for reading.
@@ -184,20 +192,35 @@ async function readComponentBodiesFromDir (dir: string): Promise<Record<string, 
   return out
 }
 
-export async function getMdxComponentBodies (): Promise<Record<string, string>> {
-  const useCache = process.env.NODE_ENV !== 'development'
-  if (useCache && componentsCache && Object.keys(componentsCache).length > 0) return componentsCache
+function componentKeyToName (key: string): string {
+  // Reuse relativePathToComponentName by faking a .mdx filename.
+  return relativePathToComponentName(`${key}.mdx`)
+}
+
+export async function getMdxComponentBodies (shopId: string): Promise<Record<string, string>> {
+  const full = await loadThemeForShop(shopId)
   const merged: Record<string, string> = {}
-  for (const dir of [COMPONENTS_DIR, COMPONENTS_DIR_FALLBACK]) {
-    try {
-      const out = await readComponentBodiesFromDir(dir)
-      for (const [name, body] of Object.entries(out)) {
-        if (!merged[name]) merged[name] = body
-      }
-    } catch {
-      // skip this path
-    }
+
+  for (const c of full.components) {
+    const name = componentKeyToName(c.component_key)
+    const stripped = c.mdx_body.replace(FRONTMATTER_RE, '').trimStart()
+    merged[name] = stripped
   }
-  if (Object.keys(merged).length > 0 && useCache) componentsCache = merged
+
   return merged
+}
+
+/**
+ * Returns a map of PascalCase component name → original component_key.
+ * Used by theme editor to associate DOM elements with their backend keys.
+ * e.g. { ShopLayout: 'shop/layout', ShopHeader: 'shop/header' }
+ */
+export async function getMdxComponentKeys (shopId: string): Promise<Record<string, string>> {
+  const full = await loadThemeForShop(shopId)
+  const result: Record<string, string> = {}
+  for (const c of full.components) {
+    const name = componentKeyToName(c.component_key)
+    result[name] = c.component_key
+  }
+  return result
 }

@@ -1,5 +1,5 @@
 /**
- * Server-side translations: YAML in content/mdx/locales/{locale}.yaml, доступ в MDX через scope.t('key').
+ * Server-side translations: from API (shops theme translations) with fallback to YAML in content/mdx/locales.
  */
 
 import { readFile } from 'fs/promises'
@@ -12,9 +12,11 @@ const CONTENT_DIR = join(process.cwd(), 'content', 'mdx')
 const LOCALES_DIR = join(CONTENT_DIR, 'locales')
 const LOCALES_DIR_FALLBACK = join(thisDir, '..', 'content', 'mdx', 'locales')
 
-const cache: Record<string, Record<string, string>> = {}
+const apiBase = (typeof process !== 'undefined' && process.env.ENCORE_API_URL) || 'http://localhost:4000'
+const cacheYaml: Record<string, Record<string, string>> = {}
+const cacheApi: Record<string, Record<string, string>> = {}
 
-/** Рекурсивно разворачивает объект в плоский ключ через точку: { product: { back: '...' } } → { 'product.back': '...' } */
+/** Рекурсивно разворачивает объект в плоский ключ через точку */
 function flatten (obj: Record<string, unknown>, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(obj)) {
@@ -28,8 +30,8 @@ function flatten (obj: Record<string, unknown>, prefix = ''): Record<string, str
   return out
 }
 
-async function loadLocale (locale: string): Promise<Record<string, string>> {
-  const cached = cache[locale]
+async function loadLocaleFromYaml (locale: string): Promise<Record<string, string>> {
+  const cached = cacheYaml[locale]
   if (cached) return cached
 
   const filename = `${locale}.yaml`
@@ -40,26 +42,44 @@ async function loadLocale (locale: string): Promise<Record<string, string>> {
     try {
       raw = await readFile(join(LOCALES_DIR_FALLBACK, filename), 'utf-8')
     } catch {
-      cache[locale] = {}
+      cacheYaml[locale] = {}
       return {}
     }
   }
 
   const parsed = parseYaml(raw) as Record<string, unknown>
   const flat = flatten(parsed ?? {})
-  cache[locale] = flat
+  cacheYaml[locale] = flat
   return flat
+}
+
+async function loadTranslationsFromApi (shopId: string, locale: string): Promise<Record<string, string> | null> {
+  const cacheKey = `${shopId}:${locale}`
+  try {
+    const url = `${apiBase.replace(/\/$/, '')}/shops/${encodeURIComponent(shopId)}/translations/${encodeURIComponent(locale)}`
+    const res = await fetch(url, { next: { revalidate: 60 } })
+    if (!res.ok) return null
+    const data = (await res.json()) as { translations?: Record<string, string> }
+    const messages = data?.translations
+    if (messages && typeof messages === 'object' && Object.keys(messages).length > 0) {
+      cacheApi[cacheKey] = messages
+      return messages
+    }
+  } catch {
+    // ignore
+  }
+  return null
 }
 
 export type TFunction = (key: string) => string
 
 /**
  * Возвращает объект для scope: { t }.
- * t('product.back') → строка из locales/{locale}.yaml по ключу product.back (вложенность через точку).
- * Если ключа нет — возвращается сам ключ.
+ * Сначала запрашивает переводы из API (тема магазина), при ошибке или пустом ответе — из YAML.
  */
-export async function getTranslations (locale: string): Promise<{ t: TFunction }> {
-  const messages = await loadLocale(locale)
+export async function getTranslations (shopId: string, locale: string): Promise<{ t: TFunction }> {
+  const fromApi = await loadTranslationsFromApi(shopId, locale)
+  const messages = fromApi ?? await loadLocaleFromYaml(locale)
   const t: TFunction = (key: string) => messages[key] ?? key
   return { t }
 }

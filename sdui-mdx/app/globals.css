@@ -1,5 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+
+/* Scan MDX-template safelist so classes used in DB-sourced MDX are included */
+@source "../lib/mdx-safelist.ts";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));

@@ -1,0 +1,29 @@
+# Storefront strings (ru)
+product:
+  back: "Назад к товарам"
+  addToCart: "Добавить в корзину"
+  noImage: "?"
+  type: "Тип"
+
+shop:
+  products: "Товары"
+  noProducts: "Пока нет товаров."
+  view: "Смотреть"
+  noImage: "?"
+
+gallery:
+  photo: "Фото"
+
+footer:
+  copyright: "© {year} Shop. Все права защищены."
+
+cart:
+  title: "Корзина"
+  empty: "Корзина пуста."
+  total: "Итого"
+  totalItems: "Товаров"
+  buy: "Оформить заказ"
+  quantity: "Кол-во"
+  link: "Корзина"
+  lineTotal: "Сумма"
+  product: "Товар"

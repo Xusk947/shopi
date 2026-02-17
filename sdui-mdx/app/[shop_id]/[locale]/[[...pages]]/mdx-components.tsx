@@ -1,7 +1,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { compileMDX } from 'next-mdx-remote/rsc'
-import { getMdxComponentBodies } from '@/lib/mdx-pages'
+import { getMdxComponentBodies, getMdxComponentKeys } from '@/lib/mdx-pages'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -106,16 +106,36 @@ const baseComponentsForFragments = {
   CartLink
 }
 
-export async function buildMdxComponents (scope: Record<string, unknown>) {
-  const fragmentBodies = await getMdxComponentBodies()
+export async function buildMdxComponents (
+  scope: Record<string, unknown>,
+  shopId: string,
+  editorMode = false
+) {
+  const fragmentBodies = await getMdxComponentBodies(shopId)
+  // In editor mode, map PascalCase names → original component_key for data attributes
+  const componentKeys = editorMode ? await getMdxComponentKeys(shopId) : {}
+
   const fragmentComponents: Record<string, (props: Record<string, unknown>) => Promise<React.ReactElement>> = {}
   for (const [name, body] of Object.entries(fragmentBodies)) {
+    const originalKey = componentKeys[name] ?? name
     fragmentComponents[name] = async (props) => {
       const { content } = await compileMDX({
         source: body,
         options: { scope: props },
         components: { ...baseComponentsForFragments, ...fragmentComponents }
       })
+      if (editorMode) {
+        // Wrap with display:contents so layout is not affected but events bubble correctly
+        return React.createElement(
+          'div',
+          {
+            'data-theme-editor-key': originalKey,
+            'data-theme-editor-name': name,
+            style: { display: 'contents' }
+          },
+          content
+        ) as React.ReactElement
+      }
       return content
     }
   }

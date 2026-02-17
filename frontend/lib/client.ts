@@ -786,6 +786,19 @@ export namespace shops {
         shop: Shop
     }
 
+    /**
+     * DeleteThemePageResponse is the response for DeleteThemePage.
+     */
+    export interface DeleteThemePageResponse {
+    }
+
+    /**
+     * GetShopTranslationsResponse is the response for GetShopTranslations (key-value map for storefront).
+     */
+    export interface GetShopTranslationsResponse {
+        translations: { [key: string]: string }
+    }
+
     export interface ImportThemeComponentItem {
         "component_key": string
         "mdx_body": string
@@ -805,6 +818,13 @@ export namespace shops {
         visual: ThemeVisualParams
         pages: ImportThemePageItem[]
         components: ImportThemeComponentItem[]
+    }
+
+    /**
+     * ListThemeTranslationsResponse is the list of translations for a theme+locale.
+     */
+    export interface ListThemeTranslationsResponse {
+        items: ThemeTranslationItem[]
     }
 
     export interface ListThemesResponse {
@@ -904,6 +924,14 @@ export namespace shops {
         "updated_at": string
     }
 
+    /**
+     * ThemeTranslationItem is one key-value for the dashboard.
+     */
+    export interface ThemeTranslationItem {
+        key: string
+        value: string
+    }
+
     export interface ThemeVisualParams {
         "primary_color": string
         "background_color": string
@@ -939,6 +967,14 @@ export namespace shops {
         "border_radius": string
     }
 
+    /**
+     * UpsertThemeTranslationParams is the body for upserting one translation.
+     */
+    export interface UpsertThemeTranslationParams {
+        key: string
+        value: string
+    }
+
     export class ServiceClient {
         private baseClient: BaseClient
 
@@ -947,16 +983,21 @@ export namespace shops {
             this.AddThemeComponent = this.AddThemeComponent.bind(this)
             this.AddThemePage = this.AddThemePage.bind(this)
             this.CreateShop = this.CreateShop.bind(this)
+            this.DeleteThemePage = this.DeleteThemePage.bind(this)
             this.GetShop = this.GetShop.bind(this)
+            this.GetShopThemeFull = this.GetShopThemeFull.bind(this)
+            this.GetShopTranslations = this.GetShopTranslations.bind(this)
             this.GetTheme = this.GetTheme.bind(this)
             this.GetThemeFull = this.GetThemeFull.bind(this)
             this.ImportTheme = this.ImportTheme.bind(this)
+            this.ListThemeTranslations = this.ListThemeTranslations.bind(this)
             this.ListThemes = this.ListThemes.bind(this)
             this.ListUserShops = this.ListUserShops.bind(this)
             this.SetShopTheme = this.SetShopTheme.bind(this)
             this.UpdateTheme = this.UpdateTheme.bind(this)
             this.UpdateThemeComponent = this.UpdateThemeComponent.bind(this)
             this.UpdateThemePage = this.UpdateThemePage.bind(this)
+            this.UpsertThemeTranslation = this.UpsertThemeTranslation.bind(this)
         }
 
         /**
@@ -987,12 +1028,40 @@ export namespace shops {
         }
 
         /**
+         * DeleteThemePage removes a page from a theme by page ID.
+         */
+        public async DeleteThemePage(name: string, pageID: string): Promise<DeleteThemePageResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("DELETE", `/themes/${encodeURIComponent(name)}/pages/${encodeURIComponent(pageID)}`)
+            return await resp.json() as DeleteThemePageResponse
+        }
+
+        /**
          * GetShop retrieves a shop by ID.
          */
         public async GetShop(shopID: string): Promise<Shop> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}`)
             return await resp.json() as Shop
+        }
+
+        /**
+         * GetShopThemeFull returns the active theme for a shop with all pages and components.
+         * If the shop has no explicit theme assigned, we fall back to the default "nike" theme.
+         */
+        public async GetShopThemeFull(shopID: string): Promise<ThemeFull> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/theme-full`)
+            return await resp.json() as ThemeFull
+        }
+
+        /**
+         * GetShopTranslations returns all translations for the shop's active theme and locale (public, for storefront).
+         */
+        public async GetShopTranslations(shopID: string, locale: string): Promise<GetShopTranslationsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/translations/${encodeURIComponent(locale)}`)
+            return await resp.json() as GetShopTranslationsResponse
         }
 
         /**
@@ -1020,6 +1089,15 @@ export namespace shops {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/admin/themes/import`, JSON.stringify(params))
             return await resp.json() as ThemeRecord
+        }
+
+        /**
+         * ListThemeTranslations returns translations for a theme and locale (auth, for dashboard).
+         */
+        public async ListThemeTranslations(name: string, locale: string): Promise<ListThemeTranslationsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/themes/${encodeURIComponent(name)}/translations/${encodeURIComponent(locale)}`)
+            return await resp.json() as ListThemeTranslationsResponse
         }
 
         /**
@@ -1074,6 +1152,15 @@ export namespace shops {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/themes/${encodeURIComponent(name)}/pages`, JSON.stringify(params))
             return await resp.json() as ThemePage
+        }
+
+        /**
+         * UpsertThemeTranslation creates or updates one translation (auth).
+         */
+        public async UpsertThemeTranslation(name: string, locale: string, params: UpsertThemeTranslationParams): Promise<ThemeTranslationItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/themes/${encodeURIComponent(name)}/translations/${encodeURIComponent(locale)}`, JSON.stringify(params))
+            return await resp.json() as ThemeTranslationItem
         }
     }
 }

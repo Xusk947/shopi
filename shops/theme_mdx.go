@@ -3,6 +3,7 @@ package shops
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -159,7 +160,7 @@ func (s *Service) importThemeInternal(ctx context.Context, params *ImportThemePa
 		_, err = s.db.Exec(ctx, `
 			INSERT INTO themes (id, name, primary_color, background_color, accent_color, text_color, text_muted_color, font_heading, font_body, header_style, border_radius, created_at, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
-		`, themeID, params.Name, primary, background, accent, textColor, textMuted, fontHeading, fontBody, headerStyle, borderRadius, now, now)
+		`, themeID, params.Name, primary, background, accent, textColor, textMuted, fontHeading, fontBody, headerStyle, borderRadius, now)
 		if err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to create theme")
 		}
@@ -172,6 +173,7 @@ func (s *Service) importThemeInternal(ctx context.Context, params *ImportThemePa
 		}
 		_, _ = s.db.Exec(ctx, `DELETE FROM theme_pages WHERE theme_id = $1`, themeID)
 		_, _ = s.db.Exec(ctx, `DELETE FROM theme_components WHERE theme_id = $1`, themeID)
+		_, _ = s.db.Exec(ctx, `DELETE FROM theme_translations WHERE theme_id = $1`, themeID)
 	}
 
 	for _, p := range params.Pages {
@@ -284,12 +286,15 @@ func (s *Service) importNikeFromDisk(ctx context.Context) error {
 		return errs.WrapCode(err, errs.Internal, "failed to walk nike components")
 	}
 
-	_, err = s.importThemeInternal(ctx, &ImportThemeParams{
+	themeRec, err := s.importThemeInternal(ctx, &ImportThemeParams{
 		Name:       "nike",
 		Pages:      pages,
 		Components: components,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return s.importThemeTranslationsFromDisk(ctx, themeRec.ID, themeDir)
 }
 
 // parseNikeRoute extracts `route: ...` from a frontmatter block if present.
@@ -307,6 +312,22 @@ func parseNikeRoute(content string) string {
 		return ""
 	}
 	return strings.TrimSpace(rm[1])
+}
+
+// ensureRouteFrontmatter normalizes an MDX body so that it always starts
+// with a frontmatter block that declares the given route and at least a
+// basic data array. Any existing frontmatter is stripped first to avoid
+// duplicates or stale routes.
+func ensureRouteFrontmatter(route string, body string) string {
+	frontmatterRe := regexp.MustCompile(`(?m)^---\r?\n[\s\S]*?\r?\n---\r?\n?`)
+	stripped := frontmatterRe.ReplaceAllString(body, "")
+	stripped = strings.TrimLeft(stripped, "\n")
+	return fmt.Sprintf(`---
+route: %s
+data: [shop]
+---
+
+%s`, route, stripped)
 }
 
 // GetThemeFull returns theme by name with all pages and components (for storefront).
@@ -334,6 +355,47 @@ func (s *Service) GetThemeFull(ctx context.Context, name string) (*ThemeFull, er
 		return nil, err
 	}
 	return &ThemeFull{Theme: t, Pages: pages, Components: components}, nil
+}
+
+// GetShopThemeFull returns the active theme for a shop with all pages and components.
+// If the shop has no explicit theme assigned, we fall back to the default "nike" theme.
+//
+//encore:api public method=GET path=/shops/:shopID/theme-full
+func (s *Service) GetShopThemeFull(ctx context.Context, shopID string) (*ThemeFull, error) {
+	themeName, err := s.activeThemeNameForShop(ctx, shopID)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetThemeFull(ctx, themeName)
+}
+
+// activeThemeNameForShop returns the name of the active theme for a shop.
+// If the shop exists but has no theme assigned, it returns "nike" as a default.
+func (s *Service) activeThemeNameForShop(ctx context.Context, shopID string) (string, error) {
+	var themeName string
+	err := s.db.QueryRow(ctx, `
+		SELECT t.name
+		FROM shops s
+		JOIN themes t ON s.theme_id = t.id
+		WHERE s.id = $1
+	`, shopID).Scan(&themeName)
+	if err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			// Ensure the shop exists; if not, return 404.
+			var exists bool
+			errChk := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shops WHERE id = $1)`, shopID).Scan(&exists)
+			if errChk != nil {
+				return "", errs.WrapCode(errChk, errs.Internal, "failed to check shop existence")
+			}
+			if !exists {
+				return "", &errs.Error{Code: errs.NotFound, Message: "shop not found"}
+			}
+			// Shop exists but has no theme set: fall back to default template name.
+			return "nike", nil
+		}
+		return "", errs.WrapCode(err, errs.Internal, "failed to get shop theme")
+	}
+	return themeName, nil
 }
 
 // ListThemes returns all theme names.
@@ -424,10 +486,11 @@ func (s *Service) AddThemePage(ctx context.Context, name string, params *AddThem
 	if params.Name != "" {
 		nameVal = &params.Name
 	}
+	body := ensureRouteFrontmatter(params.Route, params.MdxBody)
 	_, err = s.db.Exec(ctx, `
 		INSERT INTO theme_pages (id, theme_id, route, name, mdx_body, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5)
-	`, themeID, params.Route, nameVal, params.MdxBody, now)
+	`, themeID, params.Route, nameVal, body, now)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to add theme page")
 	}
@@ -460,19 +523,28 @@ func (s *Service) UpdateThemePage(ctx context.Context, name string, params *Upda
 		return nil, &errs.Error{Code: errs.InvalidArgument, Message: "route required"}
 	}
 	now := time.Now()
-	if params.MdxBody != "" {
-		_, err = s.db.Exec(ctx, `UPDATE theme_pages SET mdx_body = $3, name = NULLIF($4,''), updated_at = $5 WHERE theme_id = $1 AND route = $2`, themeID, params.Route, params.MdxBody, params.Name, now)
-		if err != nil {
-			return nil, errs.WrapCode(err, errs.Internal, "failed to update theme page")
-		}
+	if params.MdxBody == "" {
+		return nil, &errs.Error{Code: errs.InvalidArgument, Message: "mdx_body required"}
 	}
+
+	body := ensureRouteFrontmatter(params.Route, params.MdxBody)
+
+	// Upsert by (theme_id, route) so we can both update existing pages and
+	// create new ones when editing from the dashboard.
 	var p ThemePage
-	err = s.db.QueryRow(ctx, `SELECT id, theme_id, route, name, mdx_body, created_at, updated_at FROM theme_pages WHERE theme_id = $1 AND route = $2`, themeID, params.Route).Scan(&p.ID, &p.ThemeID, &p.Route, &p.Name, &p.MdxBody, &p.CreatedAt, &p.UpdatedAt)
+	err = s.db.QueryRow(ctx, `
+		INSERT INTO theme_pages (id, theme_id, route, name, mdx_body, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, NULLIF($3,''), $4, $5, $5)
+		ON CONFLICT (theme_id, route) DO UPDATE SET
+			name = EXCLUDED.name,
+			mdx_body = EXCLUDED.mdx_body,
+			updated_at = EXCLUDED.updated_at
+		RETURNING id, theme_id, route, name, mdx_body, created_at, updated_at
+	`, themeID, params.Route, params.Name, body, now).Scan(
+		&p.ID, &p.ThemeID, &p.Route, &p.Name, &p.MdxBody, &p.CreatedAt, &p.UpdatedAt,
+	)
 	if err != nil {
-		if errors.Is(err, sqldb.ErrNoRows) {
-			return nil, &errs.Error{Code: errs.NotFound, Message: "theme page not found"}
-		}
-		return nil, errs.WrapCode(err, errs.Internal, "failed to get theme page")
+		return nil, errs.WrapCode(err, errs.Internal, "failed to upsert theme page")
 	}
 	return &p, nil
 }
