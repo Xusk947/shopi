@@ -1,0 +1,30 @@
+<ProductGallery imageUrls={product.imageUrls ?? (product.imageUrl ? [product.imageUrl] : [])} alt={product.title} photoAriaLabels={(product.imageUrls ?? (product.imageUrl ? [product.imageUrl] : [])).map((_, i) => `${t('gallery.photo')} ${i + 1}`)}>
+  <ProductGalleryWhenEmpty>
+    <div className="aspect-[4/5] max-h-[480px] bg-zinc-900 rounded-3xl flex items-center justify-center text-zinc-500 text-5xl font-light">
+      {t('product.noImage')}
+    </div>
+  </ProductGalleryWhenEmpty>
+  <ProductGalleryWhenHasImages>
+    <div className="flex gap-3">
+      <ul className="flex flex-col gap-2 shrink-0 order-2">
+        <ProductGalleryThumbList>
+          <li>
+            <button
+              type="button"
+              className="block w-12 h-12 rounded-full overflow-hidden ring-2 ring-transparent hover:ring-zinc-400 transition-all data-[data-selected=true]:ring-zinc-100 data-[data-selected=true]:scale-110"
+            >
+              <img alt="" className="object-cover w-full h-full" />
+            </button>
+          </li>
+        </ProductGalleryThumbList>
+      </ul>
+      <div className="flex-1 min-w-0 order-1">
+        <ProductGalleryMain>
+          <div className="aspect-[4/5] max-h-[480px] bg-zinc-900 rounded-3xl overflow-hidden shadow-2xl">
+            <img className="object-cover w-full h-full" alt="" />
+          </div>
+        </ProductGalleryMain>
+      </div>
+    </div>
+  </ProductGalleryWhenHasImages>
+</ProductGallery>

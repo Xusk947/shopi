@@ -1,5 +1,10 @@
 ---
-trigger: always_on
+description: "Encore.go backend: app structure, API definitions, Go style, migrations, and Corey assistant behavior. Use when working on Encore services, Go APIs, encore.app, or backend domain logic."
+globs:
+  - "**/*.go"
+  - "encore.app"
+  - "**/migrations/*.sql"
+alwaysApply: false
 ---
 
 

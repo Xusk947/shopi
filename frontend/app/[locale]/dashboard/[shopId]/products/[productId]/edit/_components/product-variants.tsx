@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Image as ImageIcon, Upload, Filter, Loader2, X } from "lucide-react"
+import { Image as ImageIcon, Upload, Filter, X, Copy, Trash2 } from "lucide-react"
 import type { products, media } from "@/lib/client"
 import Client, { Local } from "@/lib/client"
 import { inheritVariantImages } from "./variant-utils"
@@ -30,6 +30,8 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
   const [groupByOptionId, setGroupByOptionId] = useState<string | null>(null)
   const [hasInitializedGrouping, setHasInitializedGrouping] = useState(false)
   const fileInputRefs = useRef<Record<string, HTMLInputElement>>({})
+  const variantsRef = useRef(variants)
+  variantsRef.current = variants
 
   const encoreClient = new Client(Local, {
     auth: () => token
@@ -149,45 +151,45 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
   }
 
   const handleImageUploadClick = async (variantId: string, replaceIndex?: number) => {
-    if (!fileInputRefs.current[variantId]) {
-      const input = document.createElement('input')
-      input.type = 'file'
-      input.accept = 'image/*'
-      input.onchange = async (e) => {
-        const files = (e.target as HTMLInputElement).files
-        if (files && files.length > 0) {
-          const file = files[0]
-          setUploadingImages(prev => ({ ...prev, [variantId]: true }))
-          setUploadProgress(prev => ({ ...prev, [variantId]: 0 }))
-          
-          try {
-            // Step 1: Get presigned upload URL
-            setUploadProgress(prev => ({ ...prev, [variantId]: 10 }))
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.multiple = true
+    input.onchange = async (e) => {
+        const fileList = (e.target as HTMLInputElement).files
+        if (!fileList || fileList.length === 0) return
+        const files = Array.from(fileList)
+        const toUpload = replaceIndex !== undefined ? files.slice(0, 1) : files
+        setUploadingImages(prev => ({ ...prev, [variantId]: true }))
+        setUploadProgress(prev => ({ ...prev, [variantId]: 0 }))
+
+        try {
+          const uploadedMedia: MediaFile[] = []
+          for (let i = 0; i < toUpload.length; i++) {
+            const file = toUpload[i]
+            const progressBase = (i / toUpload.length) * 100
+            const progressSpan = 100 / toUpload.length
+            setUploadProgress(prev => ({ ...prev, [variantId]: Math.round(progressBase + 0.1 * progressSpan) }))
             const uploadUrlResponse = await encoreClient.media.CreateUploadURL({
               shop_id: shopId,
               filename: file.name,
               mime_type: file.type,
               file_size: file.size
             })
-            
-            // Step 2: Upload file directly to storage (S3/GCS)
-            setUploadProgress(prev => ({ ...prev, [variantId]: 30 }))
+            setUploadProgress(prev => ({ ...prev, [variantId]: Math.round(progressBase + 0.35 * progressSpan) }))
             const uploadResponse = await fetch(uploadUrlResponse.upload_url, {
               method: 'PUT',
               body: file,
               headers: { 'Content-Type': file.type }
             })
-            
             if (!uploadResponse.ok) throw new Error('Storage upload failed')
-            setUploadProgress(prev => ({ ...prev, [variantId]: 70 }))
-            
-            // Step 3: Complete upload and process
+            setUploadProgress(prev => ({ ...prev, [variantId]: Math.round(progressBase + 0.7 * progressSpan) }))
             const completeResponse = await encoreClient.media.CompleteUpload({
               session_id: uploadUrlResponse.session_id,
-              alt_text: file.name
+              alt_text: file.name,
+              original_filename: file.name
             })
-            
-            setUploadProgress(prev => ({ ...prev, [variantId]: 100 }))
+            setUploadProgress(prev => ({ ...prev, [variantId]: Math.round(progressBase + progressSpan) }))
 
             if (replaceIndex !== undefined) {
               const existingImages = variantImages[variantId] || []
@@ -197,22 +199,38 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
                 await encoreClient.media.DeleteMedia(oldMediaId)
               }
             } else {
-              handleImageUpload(variantId, completeResponse.media)
+              uploadedMedia.push(completeResponse.media)
             }
-          } catch (err) {
-            console.error('Failed to upload variant image:', err)
-          } finally {
-            setTimeout(() => {
-              setUploadingImages(prev => ({ ...prev, [variantId]: false }))
-              setUploadProgress(prev => ({ ...prev, [variantId]: 0 }))
-            }, 500)
           }
-          input.value = ''
+          if (uploadedMedia.length > 0) {
+            const currentVariants = variantsRef.current
+            const variantIndex = currentVariants.findIndex(v => v.id === variantId)
+            if (variantIndex !== -1) {
+              const updated = [...currentVariants]
+              const currentIds = updated[variantIndex].image_ids || []
+              const newIds = [...currentIds, ...uploadedMedia.map(m => m.id)]
+              updated[variantIndex] = {
+                ...updated[variantIndex],
+                image_ids: newIds
+              }
+              setVariantImages(prev => ({
+                ...prev,
+                [variantId]: [...(prev[variantId] || []), ...uploadedMedia]
+              }))
+              onChange(updated)
+            }
+          }
+        } catch (err) {
+          console.error('Failed to upload variant image:', err)
+        } finally {
+          setTimeout(() => {
+            setUploadingImages(prev => ({ ...prev, [variantId]: false }))
+            setUploadProgress(prev => ({ ...prev, [variantId]: 0 }))
+          }, 500)
         }
+        input.value = ''
       }
-      fileInputRefs.current[variantId] = input
-    }
-    fileInputRefs.current[variantId].click()
+    input.click()
   }
 
   const handleImageRemove = async (variantId: string, imageIndex: number) => {
@@ -243,6 +261,41 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
         console.error('Failed to delete variant image:', err)
       }
     }
+  }
+
+  const handleApplyImagesToGroup = (variantId: string, groupName: string) => {
+    const sourceVariant = variants.find(v => v.id === variantId)
+    if (!sourceVariant || !groupByOptionId) return
+    const sourceImageIds = sourceVariant.image_ids || []
+    const sourceImages = variantImages[variantId] || []
+    const groupVariants = (groupedVariants[groupName] || []).filter(v => v.id !== variantId)
+    if (groupVariants.length === 0) return
+
+    const updated = variants.map(v => {
+      if (!groupVariants.some(gv => gv.id === v.id)) return v
+      return { ...v, image_ids: [...sourceImageIds] }
+    })
+    const newImageMap = { ...variantImages }
+    for (const v of groupVariants) {
+      newImageMap[v.id] = [...sourceImages]
+    }
+    setVariantImages(newImageMap)
+    onChange(updated)
+  }
+
+  const handleClearImagesInGroup = (groupName: string) => {
+    const groupVariants = groupedVariants[groupName] || []
+    if (groupVariants.length === 0) return
+    const ids = new Set(groupVariants.map(v => v.id))
+    const updated = variants.map(v =>
+      ids.has(v.id) ? { ...v, image_ids: [] } : v
+    )
+    const newImageMap = { ...variantImages }
+    for (const v of groupVariants) {
+      newImageMap[v.id] = []
+    }
+    setVariantImages(newImageMap)
+    onChange(updated)
   }
 
   return (
@@ -298,9 +351,24 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
                   {groupName && (
                     <TableRow className="bg-muted/30 hover:bg-muted/30 border-y">
                       <TableCell colSpan={6} className="py-2 px-4">
-                        <Badge variant="outline" className="font-semibold uppercase tracking-wider text-[10px] bg-background text-primary">
-                          {groupName}
-                        </Badge>
+                        <div className="flex items-center justify-between">
+                          <Badge variant="outline" className="font-semibold uppercase tracking-wider text-[10px] bg-background text-primary">
+                            {groupName}
+                          </Badge>
+                          {(groupVariants.some(v => (variantImages[v.id] || []).length > 0)) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-muted-foreground hover:text-destructive"
+                              title={`Remove images from all ${groupName} variants`}
+                              onClick={() => handleClearImagesInGroup(groupName)}
+                            >
+                              <Trash2 className="h-4 w-4 mr-1" />
+                              Clear images in group
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   )}
@@ -429,6 +497,17 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
                                 >
                                   <Upload className="h-4 w-4 text-muted-foreground" />
                                 </Button>
+                                {groupName && images.length > 0 && (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-10 w-10 shrink-0"
+                                    title={`Apply these images to all ${groupName} variants`}
+                                    onClick={() => handleApplyImagesToGroup(variant.id, groupName)}
+                                  >
+                                    <Copy className="h-4 w-4 text-muted-foreground" />
+                                  </Button>
+                                )}
                               </div>
                             )}
                           </div>

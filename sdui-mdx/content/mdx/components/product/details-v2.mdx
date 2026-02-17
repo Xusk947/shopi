@@ -1,0 +1,17 @@
+<div className="space-y-6 text-zinc-800">
+  <ProductPriceV2 selectedVariant={selectedVariant} />
+  <ProductTitleV2 product={product} />
+  <ProductVendor product={product} />
+
+  <VariantSelector product={product} selectedVariantId={selectedVariantId} productBaseUrl={productBaseUrl} />
+
+  <ProductAddToCartBlock
+    variant={selectedVariant}
+    productId={product.id}
+    productTitle={product.title}
+    t={t}
+  />
+
+  <ProductDescription product={product} />
+  <ProductMeta product={product} />
+</div>

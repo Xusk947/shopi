@@ -1,0 +1,34 @@
+---
+route: /
+data: [shop, products]
+---
+
+<ShopLayout shop={shop} footerCopyright={footerCopyright}>
+  <main className="container mx-auto px-4 py-8 flex-1">
+    <h2 className="text-lg font-medium mb-4">{t('shop.products')}</h2>
+
+    {products.length === 0 ? (
+      <p className="text-muted-foreground py-8 text-center">{t('shop.noProducts')}</p>
+    ) : (
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {products.map((p) => {
+          const priceVal = p.variants?.[0]?.price ?? 0
+          const priceStr = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(Number(priceVal))
+          const productHref = `/${shopId}/${locale}/products/${p.id}`
+          return (
+            <li key={p.id}>
+              <ShopProductCard
+                product={p}
+                productHref={productHref}
+                priceStr={priceStr}
+                noImageLabel={t('shop.noImage')}
+                viewLabel={t('shop.view')}
+                photoLabel={t('gallery.photo')}
+              />
+            </li>
+          )
+        })}
+      </ul>
+    )}
+  </main>
+</ShopLayout>

@@ -273,79 +273,94 @@ func (s *Service) ListProducts(ctx context.Context, params *ListProductsParams) 
 	if _, ok := auth.UserID(); !ok {
 		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
 	}
+	return s.listProductsInternal(ctx, params)
+}
 
+// ListShopProducts lists active products for a shop (public storefront).
+// Includes options (e.g. Color) and variants (for price) for e-commerce cards.
+//
+//encore:api public method=GET path=/shops/:shopID/products
+func (s *Service) ListShopProducts(ctx context.Context, shopID string) (*ListProductsResponse, error) {
+	resp, err := s.listProductsInternal(ctx, &ListProductsParams{
+		ShopID: shopID,
+		Status: string(StatusActive),
+		Limit:  50,
+		Offset: 0,
+	})
+	if err != nil || len(resp.Products) == 0 {
+		return resp, err
+	}
+	// Enrich with options (colors etc.) and variants (price) for storefront cards
+	for i := range resp.Products {
+		opts, err := s.getProductOptions(ctx, resp.Products[i].ID)
+		if err != nil {
+			continue
+		}
+		resp.Products[i].Options = opts
+		variants, err := s.getProductVariants(ctx, resp.Products[i].ID)
+		if err != nil {
+			continue
+		}
+		resp.Products[i].Variants = variants
+	}
+	return resp, nil
+}
+
+// listProductsInternal runs the product list query (used by ListProducts and ListShopProducts).
+func (s *Service) listProductsInternal(ctx context.Context, params *ListProductsParams) (*ListProductsResponse, error) {
 	if params.Limit <= 0 || params.Limit > 100 {
 		params.Limit = 20
 	}
-
 	var total int
 	countQuery := `SELECT COUNT(*) FROM products WHERE shop_id = $1`
 	args := []interface{}{params.ShopID}
-
 	if params.Status != "" {
 		countQuery += ` AND status = $2`
 		args = append(args, params.Status)
 	}
-
-	err := s.db.QueryRow(ctx, countQuery, args...).Scan(&total)
-	if err != nil {
+	if err := s.db.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to count products")
 	}
-
 	query := `
 		SELECT id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at, published_at
-		FROM products
-		WHERE shop_id = $1
-	`
+		FROM products WHERE shop_id = $1`
 	if params.Status != "" {
 		query += ` AND status = $2`
 	}
 	query += ` ORDER BY created_at DESC LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
 	args = append(args, params.Limit, params.Offset)
-
 	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to list products")
 	}
 	defer rows.Close()
-
 	var products []Product
 	for rows.Next() {
 		var p Product
-		err := rows.Scan(&p.ID, &p.ShopID, &p.Title, &p.Description, &p.Slug, &p.Status, &p.Vendor, &p.ProductType, &p.Tags, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
-		if err != nil {
+		if err := rows.Scan(&p.ID, &p.ShopID, &p.Title, &p.Description, &p.Slug, &p.Status, &p.Vendor, &p.ProductType, &p.Tags, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt); err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to scan product")
 		}
 		products = append(products, p)
 	}
-
-	// Fetch image IDs for the products
 	if len(products) > 0 {
 		productIDs := make([]string, len(products))
 		for i, p := range products {
 			productIDs[i] = p.ID
 		}
-
-		rows, err = s.db.Query(ctx, `
-			SELECT product_id, media_id 
-			FROM product_media 
-			WHERE product_id = ANY($1) 
-			ORDER BY position ASC
-		`, productIDs)
+		rows2, err := s.db.Query(ctx, `SELECT product_id, media_id FROM product_media WHERE product_id = ANY($1) ORDER BY position ASC`, productIDs)
 		if err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to fetch product media")
 		}
-		defer rows.Close()
-
 		mediaMap := make(map[string][]string)
-		for rows.Next() {
+		for rows2.Next() {
 			var pid, mid string
-			if err := rows.Scan(&pid, &mid); err != nil {
+			if err := rows2.Scan(&pid, &mid); err != nil {
+				rows2.Close()
 				return nil, errs.WrapCode(err, errs.Internal, "failed to scan product media")
 			}
 			mediaMap[pid] = append(mediaMap[pid], mid)
 		}
-
+		rows2.Close()
 		for i := range products {
 			if ids, ok := mediaMap[products[i].ID]; ok {
 				products[i].ImageIDs = ids
@@ -354,8 +369,36 @@ func (s *Service) ListProducts(ctx context.Context, params *ListProductsParams) 
 			}
 		}
 	}
-
 	return &ListProductsResponse{Products: products, Total: total}, nil
+}
+
+// GetShopProduct returns a single product by shop and product ID (public storefront). Only active products.
+//
+//encore:api public method=GET path=/shops/:shopID/products/:productID
+func (s *Service) GetShopProduct(ctx context.Context, shopID string, productID string) (*Product, error) {
+	product, err := s.getProductByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	if product.ShopID != shopID {
+		return nil, &errs.Error{Code: errs.NotFound, Message: "product not found"}
+	}
+	if product.Status != StatusActive {
+		return nil, &errs.Error{Code: errs.NotFound, Message: "product not found"}
+	}
+	product.Options, err = s.getProductOptions(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	product.Variants, err = s.getProductVariants(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	product.ImageIDs, err = s.getProductImageIDs(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	return product, nil
 }
 
 func (s *Service) getProductByID(ctx context.Context, productID string) (*Product, error) {

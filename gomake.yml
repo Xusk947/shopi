@@ -1,0 +1,113 @@
+# gomake - make alternative (github.com/fasibio/gomake). Run: gomake run <command> or gomake ls
+vars: {}
+---
+help:
+  doc: List available commands
+  script:
+  - echo "Available commands:"
+  - echo "  gomake run run              - Start Encore backend"
+  - echo "  gomake srun dev            - Start backend and frontend in parallel"
+  - echo "  gomake run frontend-dev    - Start Next.js frontend"
+  - echo "  gomake run frontend-build  - Build Next.js frontend"
+  - echo ""
+  - echo "Database:"
+  - echo "  gomake run db-reset-all     - Reset all databases"
+  - echo "  gomake run db-reset-auth    - Reset auth database"
+  - echo "  gomake run db-reset-shops   - Reset shops database"
+  - echo "  gomake run db-reset-media   - Reset media database"
+  - echo "  gomake run db-reset-products - Reset products database"
+  - echo "  DB=auth gomake run db-shell - Open psql shell (DB=auth|shops|media|products)"
+  - echo ""
+  - echo "Client generation:"
+  - echo "  gomake run gen-client      - Generate TypeScript client for frontend"
+  - echo "  gomake run gen-client-mdx   - Generate TypeScript client for sdui-mdx"
+
+run:
+  doc: Start Encore backend
+  script:
+  - encore run
+
+frontend-dev:
+  doc: Start Next.js frontend dev server
+  script:
+  - cd frontend && pnpm dev
+
+frontend-build:
+  doc: Build Next.js frontend
+  script:
+  - cd frontend && pnpm build
+
+db-reset-auth:
+  doc: Reset auth database
+  script:
+  - echo "Resetting auth database..."
+  - encore db reset auth
+  - echo "✓ Auth database reset"
+
+db-reset-shops:
+  doc: Reset shops database
+  script:
+  - echo "Resetting shops database..."
+  - encore db reset shops
+  - echo "✓ Shops database reset"
+
+db-reset-media:
+  doc: Reset media database
+  script:
+  - echo "Resetting media database..."
+  - encore db reset media
+  - echo "✓ Media database reset"
+
+db-reset-products:
+  doc: Reset products database
+  script:
+  - echo "Resetting products database..."
+  - encore db reset products
+  - echo "✓ Products database reset"
+
+db-reset-all:
+  doc: Reset all databases
+  script:
+  - echo "Resetting auth database..." && encore db reset auth && echo "✓ Auth database reset"
+  - echo "Resetting shops database..." && encore db reset shops && echo "✓ Shops database reset"
+  - echo "Resetting media database..." && encore db reset media && echo "✓ Media database reset"
+  - echo "Resetting products database..." && encore db reset products && echo "✓ Products database reset"
+  - echo "✓ All databases reset successfully"
+
+db-shell:
+  doc: Open psql shell (use DB=auth|shops|media|products)
+  script:
+  - |
+    if [ -z "$$DB" ]; then
+      echo "Error: DB parameter required. Usage: DB=auth gomake run db-shell"
+      exit 1
+    fi
+  - encore db shell $$DB --env local
+
+gen-client:
+  doc: Generate TypeScript Encore client for frontend (requires encore run once for local env)
+  script:
+  - set -e
+  - echo "Generating TypeScript client..."
+  - cd frontend && pnpm run gen
+  - echo "✓ Client generated at frontend/lib/client.ts"
+
+gen-client-mdx:
+  doc: Generate TypeScript Encore client for sdui-mdx (requires encore run once for local env)
+  script:
+  - set -e
+  - echo "Generating TypeScript client for sdui-mdx..."
+  - cd sdui-mdx && pnpm run gen
+  - echo "✓ Client generated at sdui-mdx/lib/client.ts"
+
+dev-backend:
+  stage: dev
+  doc: (internal) Encore backend
+  script:
+  - encore run
+
+dev-frontend:
+  stage: dev
+  doc: (internal) Next.js frontend
+  script:
+  - cd frontend && pnpm dev

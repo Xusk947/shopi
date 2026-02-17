@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"encore.dev/beta/auth"
@@ -11,6 +12,16 @@ import (
 	"encore.dev/storage/sqldb"
 	"github.com/google/uuid"
 )
+
+// safeStorageFilename returns a URL-safe filename for object storage to avoid
+// 404s from encoding issues with ( ) + space in PublicURL.
+func safeStorageFilename(original string, sessionID string) string {
+	ext := filepath.Ext(original)
+	if ext == "" {
+		ext = ".bin"
+	}
+	return sessionID + ext
+}
 
 type CreateUploadURLParams struct {
 	ShopID   string `json:"shop_id"`
@@ -58,7 +69,7 @@ func (s *Service) CreateUploadURL(ctx context.Context, params *CreateUploadURLPa
 		return nil, errs.WrapCode(err, errs.Internal, "failed to generate session id")
 	}
 
-	storageKey := fmt.Sprintf("%s/%s/%s", params.ShopID, sessionID.String(), params.Filename)
+	storageKey := fmt.Sprintf("%s/%s/%s", params.ShopID, sessionID.String(), safeStorageFilename(params.Filename, sessionID.String()))
 
 	expiresAt := time.Now().Add(PresignedURLDuration)
 	uploadURL, err := MediaOriginals.SignedUploadURL(ctx, storageKey)
@@ -83,8 +94,9 @@ func (s *Service) CreateUploadURL(ctx context.Context, params *CreateUploadURLPa
 }
 
 type CompleteUploadParams struct {
-	SessionID string  `json:"session_id"`
-	AltText   *string `json:"alt_text"`
+	SessionID        string  `json:"session_id"`
+	AltText          *string `json:"alt_text"`
+	OriginalFilename *string `json:"original_filename"` // optional; for display when storage key is sanitized
 }
 
 type CompleteUploadResponse struct {
@@ -131,7 +143,7 @@ func (s *Service) CompleteUpload(ctx context.Context, params *CompleteUploadPara
 		return nil, errs.WrapCode(err, errs.Internal, "failed to generate media id")
 	}
 
-	media, err := s.processAndSaveMedia(ctx, mediaID.String(), session.ShopID, session.StorageKey, attrs, params.AltText)
+	media, err := s.processAndSaveMedia(ctx, mediaID.String(), session.ShopID, session.StorageKey, attrs, params.AltText, params.OriginalFilename)
 	if err != nil {
 		return nil, err
 	}

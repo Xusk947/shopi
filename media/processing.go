@@ -20,7 +20,7 @@ import (
 	"github.com/nfnt/resize"
 )
 
-func (s *Service) processAndSaveMedia(ctx context.Context, mediaID, shopID, storageKey string, attrs *objects.ObjectAttrs, altText *string) (*MediaFile, error) {
+func (s *Service) processAndSaveMedia(ctx context.Context, mediaID, shopID, storageKey string, attrs *objects.ObjectAttrs, altText *string, originalFilename *string) (*MediaFile, error) {
 	reader := MediaOriginals.Download(ctx, storageKey)
 	defer reader.Close()
 
@@ -67,6 +67,9 @@ func (s *Service) processAndSaveMedia(ctx context.Context, mediaID, shopID, stor
 	}
 
 	filename := filepath.Base(storageKey)
+	if originalFilename != nil && *originalFilename != "" {
+		filename = *originalFilename
+	}
 	now := time.Now()
 
 	media := &MediaFile{

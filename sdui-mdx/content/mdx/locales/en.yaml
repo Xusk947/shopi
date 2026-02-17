@@ -1,0 +1,29 @@
+# Storefront strings (en)
+product:
+  back: "Back to products"
+  addToCart: "Add to cart"
+  noImage: "?"
+  type: "Type"
+
+shop:
+  products: "Products"
+  noProducts: "No products yet."
+  view: "View"
+  noImage: "?"
+
+gallery:
+  photo: "Photo"
+
+footer:
+  copyright: "© {year} Shop. All rights reserved."
+
+cart:
+  title: "Cart"
+  empty: "Your cart is empty."
+  total: "Total"
+  totalItems: "Items"
+  buy: "Checkout"
+  quantity: "Qty"
+  link: "Cart"
+  lineTotal: "Subtotal"
+  product: "Product"

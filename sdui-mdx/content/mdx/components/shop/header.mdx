@@ -1,0 +1,29 @@
+<header className="border-b bg-card">
+  <div className="container mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div className="min-w-0">
+      {shopId && locale ? (
+        <Link href={`/${shopId}/${locale}`} className="text-xl font-semibold hover:underline focus:outline-none focus:ring-2 focus:ring-ring rounded">
+          {shop.name}
+        </Link>
+      ) : (
+        <span className="text-xl font-semibold">{shop.name}</span>
+      )}
+      {shop.description ? (
+        <p className="text-muted-foreground text-sm mt-1">{shop.description}</p>
+      ) : null}
+    </div>
+    {shopId && locale ? (
+      <nav className="flex items-center gap-4" aria-label="Main">
+        <Link href={`/${shopId}/${locale}/products`} className="text-sm font-medium underline underline-offset-2 hover:no-underline">
+          {productsLinkLabel ?? 'Products'}
+        </Link>
+        <CartLink
+          href={`/${shopId}/${locale}/cart`}
+          label={cartLinkLabel ?? 'Cart'}
+          countLabel={cartCountLabel}
+          className="text-sm font-medium underline underline-offset-2 hover:no-underline"
+        />
+      </nav>
+    ) : null}
+  </div>
+</header>

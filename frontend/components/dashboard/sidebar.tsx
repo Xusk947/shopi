@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Store, Settings, User, LogOut, Package, ShoppingCart, Users, BarChart3, Loader2 } from "lucide-react"
+import { Store, Settings, User, LogOut, Package, ShoppingCart, Users, BarChart3, Loader2, ExternalLink } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -56,6 +56,18 @@ export function Sidebar() {
                 <div className="space-y-0.5">
                     {shopId ? (
                         <>
+                            <a
+                                href={`${process.env.NEXT_PUBLIC_STOREFRONT_URL ?? 'http://localhost:3001'}/${shopId}/${locale ?? 'en'}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={cn(
+                                    "flex w-full justify-start h-8 px-2 text-sm font-medium mb-0.5 rounded-md",
+                                    "text-muted-foreground hover:text-foreground hover:bg-muted/40"
+                                )}
+                            >
+                                <ExternalLink className="h-4 w-4 mr-2 text-muted-foreground shrink-0" />
+                                View store
+                            </a>
                             <div className="px-2 text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider mb-2 mt-4">
                                 Store Management
                             </div>

@@ -25,74 +25,69 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
   const encoreClient = new Client(Local, { auth: token })
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const files = Array.from(e.target.files ?? [])
+    if (files.length === 0) return
 
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file')
-      return
-    }
-
-    // Validate file size
     const maxSize = maxSizeMB * 1024 * 1024
-    if (file.size > maxSize) {
-      toast.error(`File size must be less than ${maxSizeMB}MB`)
-      return
+    const validFiles: File[] = []
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        toast.error(`"${file.name}" is not an image`)
+        continue
+      }
+      if (file.size > maxSize) {
+        toast.error(`"${file.name}" exceeds ${maxSizeMB}MB`)
+        continue
+      }
+      validFiles.push(file)
     }
+    if (validFiles.length === 0) return
 
-    await uploadFile(file)
+    await uploadFiles(validFiles)
+    e.target.value = ''
   }
 
-  const uploadFile = async (file: File) => {
+  const uploadFiles = async (files: File[]) => {
     setUploading(true)
+    const total = files.length
+    let done = 0
+
+    for (const file of files) {
+      try {
+        setProgress(Math.round((done / total) * 100))
+        const uploadUrlResponse = await encoreClient.media.CreateUploadURL({
+          shop_id: shopId,
+          filename: file.name,
+          mime_type: file.type,
+          file_size: file.size
+        })
+
+        const uploadResponse = await fetch(uploadUrlResponse.upload_url, {
+          method: 'PUT',
+          body: file,
+          headers: { 'Content-Type': file.type }
+        })
+        if (!uploadResponse.ok) throw new Error('Failed to upload file to storage')
+
+        const completeResponse = await encoreClient.media.CompleteUpload({
+          session_id: uploadUrlResponse.session_id,
+          alt_text: file.name,
+          original_filename: file.name
+        })
+
+        done += 1
+        setProgress(Math.round((done / total) * 100))
+        onUploadComplete(completeResponse.media)
+      } catch (error) {
+        console.error('Upload error:', error)
+        toast.error(`Failed to upload "${file.name}"`)
+      }
+    }
+
+    setUploading(false)
     setProgress(0)
-
-    try {
-      // Step 1: Get presigned upload URL
-      setProgress(10)
-      const uploadUrlResponse = await encoreClient.media.CreateUploadURL({
-        shop_id: shopId,
-        filename: file.name,
-        mime_type: file.type,
-        file_size: file.size
-      })
-
-      // Step 2: Upload file to S3 using presigned URL
-      setProgress(30)
-      const uploadResponse = await fetch(uploadUrlResponse.upload_url, {
-        method: 'PUT',
-        body: file,
-        headers: {
-          'Content-Type': file.type
-        }
-      })
-
-      if (!uploadResponse.ok) {
-        throw new Error('Failed to upload file to storage')
-      }
-
-      // Step 3: Complete upload and process image
-      setProgress(70)
-      const completeResponse = await encoreClient.media.CompleteUpload({
-        session_id: uploadUrlResponse.session_id,
-        alt_text: file.name
-      })
-
-      setProgress(100)
-      toast.success('Image uploaded successfully!')
-      onUploadComplete(completeResponse.media)
-
-      // Reset file input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
-    } catch (error) {
-      console.error('Upload error:', error)
-      toast.error('Failed to upload image')
-    } finally {
-      setUploading(false)
-      setProgress(0)
+    if (done > 0) {
+      toast.success(done === total ? `${done} image(s) uploaded` : `${done}/${total} image(s) uploaded`)
     }
   }
 
@@ -106,6 +101,7 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        multiple
         onChange={handleFileSelect}
         className="hidden"
       />
@@ -125,7 +121,7 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
         ) : (
           <>
             <Upload className="h-4 w-4 mr-2" />
-            Upload Image
+            Upload image(s)
           </>
         )}
       </Button>
