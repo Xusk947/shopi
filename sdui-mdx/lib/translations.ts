@@ -57,7 +57,12 @@ async function loadTranslationsFromApi (shopId: string, locale: string): Promise
   const cacheKey = `${shopId}:${locale}`
   try {
     const url = `${apiBase.replace(/\/$/, '')}/shops/${encodeURIComponent(shopId)}/translations/${encodeURIComponent(locale)}`
-    const res = await fetch(url, { next: { revalidate: 60 } })
+    // In dev: no-store so theme editor changes apply immediately.
+    // In prod: revalidate every 30s — good balance between freshness and performance.
+    const fetchOpts: RequestInit = process.env.NODE_ENV === 'production'
+      ? { next: { revalidate: 30 } }
+      : { cache: 'no-store' }
+    const res = await fetch(url, fetchOpts)
     if (!res.ok) return null
     const data = (await res.json()) as { translations?: Record<string, string> }
     const messages = data?.translations

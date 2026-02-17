@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo, useCallback } from 'react'
+import React, { useState, useMemo, useCallback, useRef } from 'react'
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from 'react-resizable-panels'
 import {
   ThemeEditorSidebar,
@@ -39,29 +39,51 @@ export function ThemeEditorLayout ({
   const defaultResolved = pagesList.length > 0
     ? resolvePreviewPath(pagesList[0].route ?? '/', pagesList[0].mdx_body ?? '', firstProductId)
     : '/'
+
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+
+  const sendToPreview = useCallback((msg: unknown) => {
+    if (process.env.NODE_ENV !== 'production') {
+      console.debug('[ThemeEditor] →', msg)
+    }
+    iframeRef.current?.contentWindow?.postMessage(msg, '*')
+  }, [])
+
   const [previewPath, setPreviewPath] = useState(defaultResolved)
   const [previewKey, setPreviewKey] = useState(0)
+  const [previewLocale, setPreviewLocale] = useState(locale)
   const [selection, setSelection] = useState<Selection>(null)
   const [hoverKey, setHoverKey] = useState<string | null>(null)
   const [mdxModal, setMdxModal] = useState<MdxModalState>({ open: false, title: '', payload: null })
+  // Local overrides for MDX bodies so that after saving the modal shows fresh content
+  const [mdxOverrides, setMdxOverrides] = useState<Record<string, string>>({})
 
   const selectedPage = useMemo(() => {
     if (selection?.type !== 'page') return null
-    return pagesList.find(p => (p.route ?? '/') === selection.route) ?? null
-  }, [selection, pagesList])
+    const page = pagesList.find(p => (p.route ?? '/') === selection.route) ?? null
+    const overrideKey = `page:${selection.route}`
+    if (page && mdxOverrides[overrideKey] !== undefined) {
+      return { ...page, mdx_body: mdxOverrides[overrideKey] }
+    }
+    return page
+  }, [selection, pagesList, mdxOverrides])
 
   const selectedComponent = useMemo(() => {
     if (selection?.type !== 'component') return null
-    return componentsList.find(c => c.component_key === selection.componentKey) ?? null
-  }, [selection, componentsList])
+    const comp = componentsList.find(c => c.component_key === selection.componentKey) ?? null
+    const overrideKey = `component:${selection.componentKey}`
+    if (comp && mdxOverrides[overrideKey] !== undefined) {
+      return { ...comp, mdx_body: mdxOverrides[overrideKey] }
+    }
+    return comp
+  }, [selection, componentsList, mdxOverrides])
 
   const previewUrl = useMemo(() => {
-    const base = `${STOREFRONT_URL}/${shopId}/${locale}`
+    const base = `${STOREFRONT_URL}/${shopId}/${previewLocale}`
     const path = previewPath.startsWith('/') ? previewPath : `/${previewPath}`
-    // Add theme_editor=1 (enables bridge) and _t (bypasses ISR cache)
     const sep = path.includes('?') ? '&' : '?'
     return `${base}${path}${sep}theme_editor=1&_t=${previewKey}`
-  }, [shopId, locale, previewPath, previewKey])
+  }, [shopId, previewLocale, previewPath, previewKey])
 
   const handleSelectPage = useCallback((route: string, name?: string | null, mdxBody?: string) => {
     setSelection({ type: 'page', route, name })
@@ -72,23 +94,45 @@ export function ThemeEditorLayout ({
     setSelection({ type: 'component', componentKey })
   }, [])
 
-  /** Called from postMessage when user hovers over a component in the preview */
   const handlePreviewHover = useCallback((key: string | null) => {
     setHoverKey(key)
   }, [])
 
-  /** Called from postMessage when user clicks a component in the preview */
   const handlePreviewSelect = useCallback((key: string) => {
     setHoverKey(null)
     setSelection({ type: 'component', componentKey: key })
   }, [])
 
+  const handleReload = useCallback(() => {
+    setPreviewKey(k => k + 1)
+  }, [])
+
+  /** Called after color/MDX save — updates local override so inspector shows fresh body */
+  const handleMdxBodyChange = useCallback((newBody: string) => {
+    if (!selection) return
+    if (selection.type === 'page') {
+      setMdxOverrides(prev => ({ ...prev, [`page:${selection.route}`]: newBody }))
+    } else if (selection.type === 'component') {
+      setMdxOverrides(prev => ({ ...prev, [`component:${selection.componentKey}`]: newBody }))
+    }
+  }, [selection])
+
+  /** Live preview: patch a CSS class scoped to the selected component's DOM wrapper */
+  const handleLivePreview = useCallback((from: string, to: string) => {
+    // Scope patch to the current component so only its elements get updated,
+    // not other components that happen to share the same class.
+    const scope = selection?.type === 'component' ? selection.componentKey : undefined
+    sendToPreview({ type: 'theme-editor-patch-class', from, to, scope })
+  }, [sendToPreview, selection])
+
+  const handleLocaleChange = useCallback((newLocale: string) => {
+    setPreviewLocale(newLocale)
+    setPreviewKey(k => k + 1)
+  }, [])
+
   const handleVisualSave = useCallback(async (params: Parameters<typeof updateThemeVisual>[1]) => {
     const result = await updateThemeVisual(shopId, params)
-    if ('error' in result) {
-      toast.error(result.error)
-      return
-    }
+    if ('error' in result) { toast.error(result.error); return }
     setPreviewKey(k => k + 1)
   }, [shopId])
 
@@ -100,27 +144,24 @@ export function ThemeEditorLayout ({
   }, [])
 
   const handleMdxSave = useCallback(async (mdxBody: string) => {
-    if (!mdxModal.payload) return
-    const { type } = mdxModal.payload
-    if (type === 'page') {
+    const payload = mdxModal.payload
+    if (!payload) return
+    if (payload.type === 'page') {
       const result = await updateThemePage(themeName, {
-        route: mdxModal.payload.route,
-        name: mdxModal.payload.name ?? '',
+        route: payload.route,
+        name: payload.name ?? '',
         mdx_body: mdxBody
       })
-      if ('error' in result) {
-        toast.error(result.error)
-        throw new Error(result.error)
-      }
+      if ('error' in result) { toast.error(result.error); throw new Error(result.error) }
+      // Cache locally so re-opening the modal shows fresh content
+      setMdxOverrides(prev => ({ ...prev, [`page:${payload.route}`]: mdxBody }))
     } else {
       const result = await updateThemeComponent(themeName, {
-        component_key: mdxModal.payload.componentKey,
+        component_key: payload.componentKey,
         mdx_body: mdxBody
       })
-      if ('error' in result) {
-        toast.error(result.error)
-        throw new Error(result.error)
-      }
+      if ('error' in result) { toast.error(result.error); throw new Error(result.error) }
+      setMdxOverrides(prev => ({ ...prev, [`component:${payload.componentKey}`]: mdxBody }))
     }
     setMdxModal(prev => ({ ...prev, open: false, payload: null }))
     setPreviewKey(k => k + 1)
@@ -161,8 +202,12 @@ export function ThemeEditorLayout ({
               key={previewKey}
               previewPath={previewPath}
               previewUrl={previewUrl}
+              previewLocale={previewLocale}
+              onLocaleChange={handleLocaleChange}
+              onReload={handleReload}
               onEditorHover={handlePreviewHover}
               onEditorSelect={handlePreviewSelect}
+              onIframeMount={el => { iframeRef.current = el }}
             />
           </Panel>
 
@@ -175,8 +220,13 @@ export function ThemeEditorLayout ({
               selectedComponent={selectedComponent}
               shopTheme={shopTheme}
               themesList={themesList ?? []}
+              themeName={themeName}
+              previewLocale={previewLocale}
               onVisualSave={handleVisualSave}
               onOpenMdxModal={handleOpenMdxModal}
+              onPreviewRefresh={handleReload}
+              onMdxBodyChange={handleMdxBodyChange}
+              onLivePreview={handleLivePreview}
             />
           </Panel>
         </PanelGroup>

@@ -77,7 +77,7 @@ export default async function ShopPage ({ params, searchParams }: Props) {
   }
 
   const mdxSource = await getMdxBody(shop_id, filename)
-  const components = await buildMdxComponents(scope, shop_id, isEditorMode)
+  const components = await buildMdxComponents(scope, shop_id, isEditorMode, path)
 
   return (
     <>

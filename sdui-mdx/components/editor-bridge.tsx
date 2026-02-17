@@ -84,7 +84,14 @@ export function EditorBridge () {
         overlay.style.display = 'none'
         return
       }
-      label.textContent = key
+      // Page-content areas use a green tint; component areas use blue
+      const isPage = key.startsWith('page:')
+      const color = isPage ? '34, 197, 94' : '59, 130, 246'
+      overlay.style.borderColor = `rgba(${color}, 0.85)`
+      overlay.style.background = `rgba(${color}, 0.05)`
+      overlay.style.boxShadow = `0 0 0 1px rgba(${color}, 0.25)`
+      label.style.background = `rgb(${color})`
+      label.textContent = isPage ? 'page content' : key
       // overlay is position:fixed → coordinates must be viewport-relative.
       // getBoundingClientRect() already returns viewport-relative values, so no scrollY offset.
       overlay.style.left = `${rect.left - 2}px`
@@ -121,20 +128,70 @@ export function EditorBridge () {
       window.parent.postMessage({ type: 'theme-editor-click', key }, '*')
     }
 
+    /** Keep ?theme_editor=1 when navigating inside the iframe */
+    const handleLinkClick = (e: MouseEvent) => {
+      const anchor = (e.target as Element).closest('a[href]') as HTMLAnchorElement | null
+      if (!anchor) return
+      const href = anchor.getAttribute('href')
+      if (!href || href.startsWith('#') || href.startsWith('javascript:')) return
+      try {
+        const url = new URL(href, window.location.href)
+        // Only same-origin links
+        if (url.origin !== window.location.origin) return
+        // Already has the param — don't loop
+        if (url.searchParams.get('theme_editor') === '1') return
+        url.searchParams.set('theme_editor', '1')
+        e.preventDefault()
+        e.stopPropagation()
+        window.location.href = url.toString()
+      } catch {
+        // ignore malformed hrefs
+      }
+    }
+
     const handleScroll = () => {
       if (currentEl) showOverlay(currentEl)
+    }
+
+    /** Live class patching from the theme editor dashboard */
+    const handleParentMessage = (e: MessageEvent) => {
+      const data = e.data
+      if (!data || typeof data !== 'object') return
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug('[EditorBridge] ←', data)
+      }
+
+      if (data.type === 'theme-editor-patch-class') {
+        const { from, to, scope } = data as { from: string; to: string; scope?: string }
+        if (!from || !to || from === to) return
+        // Scope to a specific component's wrapper if provided, otherwise whole document
+        const root: Element | Document = scope
+          ? (document.querySelector(`[data-theme-editor-key="${scope}"]`) ?? document)
+          : document
+        root.querySelectorAll('[class]').forEach(el => {
+          if (el.classList.contains(from)) {
+            el.classList.remove(from)
+            el.classList.add(to)
+          }
+        })
+      }
     }
 
     document.addEventListener('mouseover', handleMouseOver, true)
     document.addEventListener('mouseleave', handleMouseLeave)
     document.addEventListener('click', handleClick, true)
+    // Link interception runs BEFORE React/Next.js handlers (capture phase)
+    document.addEventListener('click', handleLinkClick, true)
     window.addEventListener('scroll', handleScroll, { passive: true })
+    window.addEventListener('message', handleParentMessage)
 
     return () => {
       document.removeEventListener('mouseover', handleMouseOver, true)
       document.removeEventListener('mouseleave', handleMouseLeave)
       document.removeEventListener('click', handleClick, true)
+      document.removeEventListener('click', handleLinkClick, true)
       window.removeEventListener('scroll', handleScroll)
+      window.removeEventListener('message', handleParentMessage)
       overlay.remove()
     }
   }, [])

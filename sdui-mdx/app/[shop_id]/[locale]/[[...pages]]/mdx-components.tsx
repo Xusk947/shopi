@@ -109,11 +109,20 @@ const baseComponentsForFragments = {
 export async function buildMdxComponents (
   scope: Record<string, unknown>,
   shopId: string,
-  editorMode = false
+  editorMode = false,
+  currentPath?: string
 ) {
   const fragmentBodies = await getMdxComponentBodies(shopId)
   // In editor mode, map PascalCase names → original component_key for data attributes
   const componentKeys = editorMode ? await getMdxComponentKeys(shopId) : {}
+
+  // Shared scope vars available in every fragment (t, shopId, locale, …)
+  // Props passed to a component take precedence and can override these.
+  const sharedScope: Record<string, unknown> = {
+    t: scope.t,
+    shopId: scope.shopId,
+    locale: scope.locale,
+  }
 
   const fragmentComponents: Record<string, (props: Record<string, unknown>) => Promise<React.ReactElement>> = {}
   for (const [name, body] of Object.entries(fragmentBodies)) {
@@ -121,7 +130,8 @@ export async function buildMdxComponents (
     fragmentComponents[name] = async (props) => {
       const { content } = await compileMDX({
         source: body,
-        options: { scope: props },
+        // Merge shared scope first so props can override, but t/locale are always present
+        options: { scope: { ...sharedScope, ...props } },
         components: { ...baseComponentsForFragments, ...fragmentComponents }
       })
       if (editorMode) {
@@ -153,6 +163,18 @@ export async function buildMdxComponents (
   const ShopLayoutFragment = fragmentComponents.ShopLayout
   const wrappedShopLayout = ShopLayoutFragment
     ? async (props: Record<string, unknown>) => {
+        // In editor mode, wrap children in a page-level marker so that plain HTML
+        // elements (e.g. "← Back to products") inside the layout highlight as
+        // "page content" rather than the entire shop/layout component.
+        const pageKey = `page:${currentPath ?? '/'}`
+        const children = editorMode && props.children != null
+          ? React.createElement(
+              'div',
+              { 'data-theme-editor-key': pageKey, style: { display: 'contents' } },
+              props.children as React.ReactNode
+            )
+          : props.children
+
         const merged = {
           ...props,
           shop: props.shop ?? scope.shop,
@@ -160,7 +182,7 @@ export async function buildMdxComponents (
           locale: props.locale ?? scope.locale,
           footerCopyright: props.footerCopyright ?? scope.footerCopyright ?? layoutStrings.footerCopyright,
           afterFooter: props.afterFooter ?? null,
-          children: props.children,
+          children,
           ...layoutStrings
         }
         return ShopLayoutFragment(merged)

@@ -105,6 +105,38 @@ export async function updateThemeComponent (
   }
 }
 
+export async function listTranslations (
+  themeName: string,
+  locale: string
+): Promise<{ items: shops.ThemeTranslationItem[] } | { error: string }> {
+  const client = await getClient()
+  if (!client) return { error: 'unauthenticated' }
+  try {
+    const res = await client.shops.ListThemeTranslations(themeName, locale)
+    return { items: res.items ?? [] }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to load translations'
+    return { error: message }
+  }
+}
+
+export async function upsertTranslation (
+  themeName: string,
+  locale: string,
+  key: string,
+  value: string
+): Promise<{ ok: true } | { error: string }> {
+  const client = await getClient()
+  if (!client) return { error: 'unauthenticated' }
+  try {
+    await client.shops.UpsertThemeTranslation(themeName, locale, { key, value })
+    return { ok: true }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to save translation'
+    return { error: message }
+  }
+}
+
 export async function setShopTheme (
   shopId: string,
   themeName: string
