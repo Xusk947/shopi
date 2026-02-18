@@ -21,6 +21,11 @@ help:
   - echo "Client generation:"
   - echo "  gomake run gen-client      - Generate TypeScript client for frontend"
   - echo "  gomake run gen-client-mdx   - Generate TypeScript client for sdui-mdx"
+  - echo ""
+  - echo "Embedder (Rust, Nomic text+vision):"
+  - echo "  gomake run embedder-download - Download Nomic ONNX models to rust-embed-service/models"
+  - echo "  gomake run embedder-run      - Build and run embedder (PORT=8080)"
+  - echo "  gomake run embedder-inspect  - Preprocess + embeddings to output/*.txt (put image in rust-embed-service/test_fixtures/sample.jpg)"
 
 run:
   doc: Start Encore backend
@@ -111,3 +116,36 @@ dev-frontend:
   doc: (internal) Next.js frontend
   script:
   - cd frontend && pnpm dev
+
+embedder-download:
+  doc: Download Nomic embedder models (text + vision ONNX) to rust-embed-service/models
+  script:
+  - |
+    set -e
+    echo "=== Nomic Embedder: downloading to rust-embed-service/models ==="
+    mkdir -p rust-embed-service/models/nomic-embed-text-v1.5/onnx rust-embed-service/models/nomic-embed-vision-v1.5/onnx
+    echo "Downloading nomic-embed-text-v1.5..."
+    curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/tokenizer.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer.json
+    curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/tokenizer_config.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer_config.json
+    curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/onnx/model.onnx https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/onnx/model.onnx
+    echo "Downloading nomic-embed-vision-v1.5..."
+    curl -fsSL -o rust-embed-service/models/nomic-embed-vision-v1.5/preprocessor_config.json https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5/resolve/main/preprocessor_config.json
+    curl -fsSL -o rust-embed-service/models/nomic-embed-vision-v1.5/onnx/model.onnx https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5/resolve/main/onnx/model.onnx
+    echo "✓ Models ready. Run: gomake run embedder-run"
+
+embedder-run:
+  doc: Build and run Rust embedder service (default PORT=8080)
+  script:
+  - |
+    set -e
+    cd rust-embed-service
+    cargo build --release
+    exec env TEXT_MODEL_PATH="models/nomic-embed-text-v1.5/onnx/model.onnx" TOKENIZER_PATH="models/nomic-embed-text-v1.5/tokenizer.json" VISION_MODEL_PATH="models/nomic-embed-vision-v1.5/onnx/model.onnx" PORT="8091" ./target/release/embedder
+
+embedder-inspect:
+  doc: "Run inspect (preprocess + embeddings to output/*.txt). Put test image in rust-embed-service/test_fixtures/sample.jpg"
+  script:
+  - |
+    set -e
+    cd rust-embed-service
+    cargo run --release --bin inspect

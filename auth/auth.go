@@ -291,6 +291,40 @@ func (s *Service) AuthHandler(ctx context.Context, token string) (auth.UID, *Aut
 	return auth.UID(userID), &AuthData{User: user, Token: token}, nil
 }
 
+// ValidateTokenParams is the input for ValidateToken.
+type ValidateTokenParams struct {
+	Token string `json:"token"`
+}
+
+// ValidateTokenResponse is the response from ValidateToken.
+type ValidateTokenResponse struct {
+	UserID string `json:"user_id"`
+}
+
+// ValidateToken returns the user ID for a valid session token, or an error if invalid/expired.
+// Used by other services (e.g. ai) to resolve auth from raw requests (e.g. WebSocket) that send the token in cookie/header.
+//
+//encore:api private
+func (s *Service) ValidateToken(ctx context.Context, params *ValidateTokenParams) (*ValidateTokenResponse, error) {
+	if params == nil || params.Token == "" {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "token required"}
+	}
+	var userID string
+	var expiresAt time.Time
+	err := authDB.QueryRow(ctx, `
+		SELECT "userId", "expiresAt"
+		FROM session
+		WHERE token = $1
+	`, params.Token).Scan(&userID, &expiresAt)
+	if err != nil {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "invalid or expired session"}
+	}
+	if time.Now().After(expiresAt) {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "session expired"}
+	}
+	return &ValidateTokenResponse{UserID: userID}, nil
+}
+
 // Me returns the current authenticated user.
 //
 //encore:api auth method=GET path=/auth/me

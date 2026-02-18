@@ -2,11 +2,13 @@ package shops
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
+	"encore.dev/storage/sqldb"
 	"github.com/google/uuid"
 	"github.com/gosimple/slug"
 )
@@ -102,6 +104,60 @@ func (s *Service) GetShop(ctx context.Context, shopID string) (*Shop, error) {
 	}
 
 	return &shop, nil
+}
+
+// UpdateShopParams are optional fields for updating a shop. Only non-nil fields are updated.
+type UpdateShopParams struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	LogoURL     *string `json:"logo_url,omitempty"`
+}
+
+// UpdateShop updates a shop's name, description, or logo. Caller must own the shop.
+//
+//encore:api auth method=PUT path=/shops/:shopID
+func (s *Service) UpdateShop(ctx context.Context, shopID string, params *UpdateShopParams) (*Shop, error) {
+	uid, ok := auth.UserID()
+	if !ok {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+
+	var shopUserID string
+	err := s.db.QueryRow(ctx, `SELECT user_id FROM shops WHERE id = $1`, shopID).Scan(&shopUserID)
+	if err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return nil, &errs.Error{Code: errs.NotFound, Message: "shop not found"}
+		}
+		return nil, errs.WrapCode(err, errs.Internal, "failed to get shop")
+	}
+	if shopUserID != string(uid) {
+		return nil, &errs.Error{Code: errs.PermissionDenied, Message: "not the shop owner"}
+	}
+
+	shop, err := s.GetShop(ctx, shopID)
+	if err != nil {
+		return nil, err
+	}
+
+	if params.Name != nil {
+		shop.Name = *params.Name
+	}
+	if params.Description != nil {
+		shop.Description = params.Description
+	}
+	if params.LogoURL != nil {
+		shop.LogoURL = params.LogoURL
+	}
+	shop.UpdatedAt = time.Now()
+
+	_, err = s.db.Exec(ctx, `
+		UPDATE shops SET name = $2, description = $3, logo_url = $4, updated_at = $5 WHERE id = $1
+	`, shop.ID, shop.Name, shop.Description, shop.LogoURL, shop.UpdatedAt)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to update shop")
+	}
+
+	return shop, nil
 }
 
 func (s *Service) ensureUniqueShopSlug(ctx context.Context, baseSlug string) (string, error) {

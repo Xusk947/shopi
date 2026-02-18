@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"encore.app/events"
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
 	"encore.dev/storage/sqldb"
@@ -425,6 +426,36 @@ type ListThemesResponse struct {
 	Themes []ThemeRecord `json:"themes"`
 }
 
+// GetShopThemeName returns the active theme name for a shop (e.g. "nike"). Caller must own the shop.
+//
+//encore:api auth method=GET path=/shops/:shopID/theme-name
+func (s *Service) GetShopThemeName(ctx context.Context, shopID string) (*ThemeNameResponse, error) {
+	uid, ok := auth.UserID()
+	if !ok {
+		return nil, &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+	var shopUserID string
+	err := s.db.QueryRow(ctx, `SELECT user_id FROM shops WHERE id = $1`, shopID).Scan(&shopUserID)
+	if err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return nil, &errs.Error{Code: errs.NotFound, Message: "shop not found"}
+		}
+		return nil, errs.WrapCode(err, errs.Internal, "failed to get shop")
+	}
+	if shopUserID != string(uid) {
+		return nil, &errs.Error{Code: errs.PermissionDenied, Message: "not the shop owner"}
+	}
+	themeName, err := s.activeThemeNameForShop(ctx, shopID)
+	if err != nil {
+		return nil, err
+	}
+	return &ThemeNameResponse{ThemeName: themeName}, nil
+}
+
+type ThemeNameResponse struct {
+	ThemeName string `json:"theme_name"`
+}
+
 // SetShopTheme sets the theme for a shop (by theme name). Caller must own the shop.
 //
 //encore:api auth method=PUT path=/shops/:shopID/theme-name
@@ -499,6 +530,7 @@ func (s *Service) AddThemePage(ctx context.Context, name string, params *AddThem
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get added page")
 	}
+	_, _ = events.ThemePageUpdatedTopic.Publish(ctx, &events.ThemePageUpdated{ThemeName: name, Route: params.Route})
 	return &p, nil
 }
 
@@ -546,6 +578,7 @@ func (s *Service) UpdateThemePage(ctx context.Context, name string, params *Upda
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to upsert theme page")
 	}
+	_, _ = events.ThemePageUpdatedTopic.Publish(ctx, &events.ThemePageUpdated{ThemeName: name, Route: params.Route})
 	return &p, nil
 }
 
@@ -582,6 +615,7 @@ func (s *Service) AddThemeComponent(ctx context.Context, name string, params *Ad
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get added component")
 	}
+	_, _ = events.ThemeComponentUpdatedTopic.Publish(ctx, &events.ThemeComponentUpdated{ThemeName: name, ComponentKey: params.ComponentKey})
 	return &c, nil
 }
 
@@ -617,6 +651,7 @@ func (s *Service) UpdateThemeComponent(ctx context.Context, name string, params 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get component")
 	}
+	_, _ = events.ThemeComponentUpdatedTopic.Publish(ctx, &events.ThemeComponentUpdated{ThemeName: name, ComponentKey: params.ComponentKey})
 	return &c, nil
 }
 
@@ -635,6 +670,42 @@ func (s *Service) themeIDByName(ctx context.Context, name string) (string, error
 		return "", errs.WrapCode(err, errs.Internal, "failed to get theme")
 	}
 	return id, nil
+}
+
+// GetShopIDsByThemeIDParams is the input for GetShopIDsByThemeID.
+type GetShopIDsByThemeIDParams struct {
+	ThemeID string `json:"theme_id"`
+}
+
+// GetShopIDsByThemeID returns shop IDs that use the given theme (for RAG indexing from ai service).
+//
+//encore:api private
+func (s *Service) GetShopIDsByThemeID(ctx context.Context, params *GetShopIDsByThemeIDParams) (*ShopIDsResponse, error) {
+	if params == nil || params.ThemeID == "" {
+		return &ShopIDsResponse{ShopIDs: nil}, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT id FROM shops WHERE theme_id = $1`, params.ThemeID)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to list shops")
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, errs.WrapCode(err, errs.Internal, "failed to scan")
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to list shops")
+	}
+	return &ShopIDsResponse{ShopIDs: ids}, nil
+}
+
+// ShopIDsResponse is the response from GetShopIDsByThemeID.
+type ShopIDsResponse struct {
+	ShopIDs []string `json:"shop_ids"`
 }
 
 func (s *Service) getThemeByID(ctx context.Context, id string) (*ThemeRecord, error) {

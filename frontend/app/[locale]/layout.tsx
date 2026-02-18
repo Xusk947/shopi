@@ -7,6 +7,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "../globals.css";
 import { Header } from '@/components/header';
 import { Toaster } from '@/components/ui/sonner';
+import { FloatingChat } from '@/components/floating-chat';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -51,6 +52,7 @@ export default async function RootLayout({
             {children}
           </div>
           <Toaster />
+          <FloatingChat />
         </NextIntlClientProvider>
       </body>
     </html>

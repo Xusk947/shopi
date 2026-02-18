@@ -1,5 +1,31 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Настройка (как правильно всё настроить)
+
+1. **Бэкенд (Encore)** должен быть запущен до фронта и до генерации клиента:
+   ```bash
+   encore run
+   ```
+   По умолчанию API: `http://localhost:4000`.
+
+2. **Генерация TypeScript-клиента** (после изменений в Go API):
+   ```bash
+   gomake run gen-client
+   ```
+   Или из корня: `cd frontend && pnpm run gen`. Клиент пишется в `frontend/lib/client.ts`.
+
+3. **Переменные окружения** (опционально, в `.env.local` или в окружении):
+   - `NEXT_PUBLIC_API_URL` — базовый URL API (например `http://localhost:4000`). От него строится URL WebSocket для чата (`ws://...`). Должен совпадать с тем, что использует `Client` (например `Local` в `client.ts`).
+
+4. **Плавающий чат** подключается к WebSocket `GET /ai/chat/ws`. Encore gen client не генерирует настоящий WebSocket для raw endpoint, поэтому используется свой модуль `lib/chat-ws.ts` (построение WS URL и типы событий). Метод `ai.ChatWS` в `client.ts` — это обычный GET (fetch), для стриминга он не подходит.
+
+5. **Запуск фронта:**
+   ```bash
+   pnpm install
+   pnpm dev
+   ```
+   Открыть [http://localhost:3000](http://localhost:3000). Чат — кнопка «Чат» внизу по центру.
+
 ## Getting Started
 
 First, run the development server:

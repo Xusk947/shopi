@@ -122,6 +122,15 @@ export namespace ai {
         "shop_id": string
 
         "image_ids": string[]
+        /**
+         * openai, gemini, kimi (default: openai)
+         */
+        provider: string
+
+        /**
+         * optional model override
+         */
+        model: string
     }
 
     export interface AgentResponse {
@@ -135,6 +144,7 @@ export namespace ai {
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
             this.Agent = this.Agent.bind(this)
+            this.ChatWS = this.ChatWS.bind(this)
         }
 
         /**
@@ -144,6 +154,15 @@ export namespace ai {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/ai/agent`, JSON.stringify(params))
             return await resp.json() as AgentResponse
+        }
+
+        /**
+         * ChatWS handles WebSocket connections for the AI chat (RPC-style streaming: agent response is streamed as text_chunk events, not a single POST).
+         * Query params: shop_id, session_id. Optional: token (auth) for shop-scoped operations — dashboard sends cookie automatically on same-origin WS.
+         * Client sends JSON: { "message": "...", "shop_id": "...", "provider": "gemini" }. Replies: session, text_chunk, response, tool_start, tool_result, error.
+         */
+        public async ChatWS(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/ai/chat/ws`, body, options)
         }
     }
 }
@@ -787,12 +806,6 @@ export namespace shops {
     }
 
     /**
-     * DeleteThemePageResponse is the response for DeleteThemePage.
-     */
-    export interface DeleteThemePageResponse {
-    }
-
-    /**
      * GetShopTranslationsResponse is the response for GetShopTranslations (key-value map for storefront).
      */
     export interface GetShopTranslationsResponse {
@@ -892,6 +905,10 @@ export namespace shops {
         components: ThemeComponent[]
     }
 
+    export interface ThemeNameResponse {
+        "theme_name": string
+    }
+
     /**
      * ThemePage is one MDX page (route + body).
      */
@@ -944,6 +961,15 @@ export namespace shops {
         "border_radius": string
     }
 
+    /**
+     * UpdateShopParams are optional fields for updating a shop. Only non-nil fields are updated.
+     */
+    export interface UpdateShopParams {
+        name: string
+        description: string
+        "logo_url": string
+    }
+
     export interface UpdateThemeComponentParams {
         "component_key": string
         "mdx_body": string
@@ -983,9 +1009,9 @@ export namespace shops {
             this.AddThemeComponent = this.AddThemeComponent.bind(this)
             this.AddThemePage = this.AddThemePage.bind(this)
             this.CreateShop = this.CreateShop.bind(this)
-            this.DeleteThemePage = this.DeleteThemePage.bind(this)
             this.GetShop = this.GetShop.bind(this)
             this.GetShopThemeFull = this.GetShopThemeFull.bind(this)
+            this.GetShopThemeName = this.GetShopThemeName.bind(this)
             this.GetShopTranslations = this.GetShopTranslations.bind(this)
             this.GetTheme = this.GetTheme.bind(this)
             this.GetThemeFull = this.GetThemeFull.bind(this)
@@ -994,6 +1020,7 @@ export namespace shops {
             this.ListThemes = this.ListThemes.bind(this)
             this.ListUserShops = this.ListUserShops.bind(this)
             this.SetShopTheme = this.SetShopTheme.bind(this)
+            this.UpdateShop = this.UpdateShop.bind(this)
             this.UpdateTheme = this.UpdateTheme.bind(this)
             this.UpdateThemeComponent = this.UpdateThemeComponent.bind(this)
             this.UpdateThemePage = this.UpdateThemePage.bind(this)
@@ -1028,15 +1055,6 @@ export namespace shops {
         }
 
         /**
-         * DeleteThemePage removes a page from a theme by page ID.
-         */
-        public async DeleteThemePage(name: string, pageID: string): Promise<DeleteThemePageResponse> {
-            // Now make the actual call to the API
-            const resp = await this.baseClient.callTypedAPI("DELETE", `/themes/${encodeURIComponent(name)}/pages/${encodeURIComponent(pageID)}`)
-            return await resp.json() as DeleteThemePageResponse
-        }
-
-        /**
          * GetShop retrieves a shop by ID.
          */
         public async GetShop(shopID: string): Promise<Shop> {
@@ -1053,6 +1071,15 @@ export namespace shops {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/theme-full`)
             return await resp.json() as ThemeFull
+        }
+
+        /**
+         * GetShopThemeName returns the active theme name for a shop (e.g. "nike"). Caller must own the shop.
+         */
+        public async GetShopThemeName(shopID: string): Promise<ThemeNameResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/theme-name`)
+            return await resp.json() as ThemeNameResponse
         }
 
         /**
@@ -1124,6 +1151,15 @@ export namespace shops {
         public async SetShopTheme(shopID: string, params: SetShopThemeParams): Promise<Shop> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/shops/${encodeURIComponent(shopID)}/theme-name`, JSON.stringify(params))
+            return await resp.json() as Shop
+        }
+
+        /**
+         * UpdateShop updates a shop's name, description, or logo. Caller must own the shop.
+         */
+        public async UpdateShop(shopID: string, params: UpdateShopParams): Promise<Shop> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/shops/${encodeURIComponent(shopID)}`, JSON.stringify(params))
             return await resp.json() as Shop
         }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"encore.app/events"
 	"encore.dev/beta/auth"
 	"encore.dev/beta/errs"
 	"encore.dev/storage/sqldb"
@@ -99,6 +100,7 @@ func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams
 
 	product.ImageIDs = params.ImageIDs
 
+	_, _ = events.ProductUpdatedTopic.Publish(ctx, &events.ProductUpdated{ProductID: product.ID})
 	return &CreateProductResponse{Product: product}, nil
 }
 
@@ -231,6 +233,7 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, params *U
 		return nil, errs.WrapCode(err, errs.Internal, "failed to commit transaction")
 	}
 
+	_, _ = events.ProductUpdatedTopic.Publish(ctx, &events.ProductUpdated{ProductID: product.ID})
 	return product, nil
 }
 
