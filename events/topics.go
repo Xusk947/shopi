@@ -17,8 +17,15 @@ type ThemeComponentUpdated struct {
 }
 
 // ProductUpdated is published when a product is created or updated (products → ai indexer).
+// Includes fields needed for RAG indexing so the subscriber does not need to call back into products (no auth in subscription).
 type ProductUpdated struct {
-	ProductID string `json:"product_id"`
+	ProductID   string   `json:"product_id"`
+	ShopID      string   `json:"shop_id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Vendor      *string  `json:"vendor,omitempty"`
+	ProductType *string  `json:"product_type,omitempty"`
 }
 
 var (

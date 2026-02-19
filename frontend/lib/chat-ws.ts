@@ -12,11 +12,18 @@
 
 import { Local } from "./client"
 
-function getWsBase (): string {
-  const base = Local || typeof window !== 'undefined'
+function getApiBase (): string {
+  return typeof window !== 'undefined'
     ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000')
     : 'http://localhost:4000'
-  return base.replace(/^http/, 'ws')
+}
+
+function getWsBase (): string {
+  return getApiBase().replace(/^http/, 'ws')
+}
+
+export function getChatImageUrl (mediaId: string): string {
+  return `${getApiBase()}/cdn/${mediaId}`
 }
 
 export function getChatWsUrl (params: { shopId?: string, sessionId?: string }): string {
@@ -30,16 +37,19 @@ export type ChatTurn = { role: 'user' | 'assistant'; content: string }
 
 export type OutgoingEvent = {
   message: string
+  image_ids?: string[]
   shop_id?: string
   session_id?: string
   provider?: string
   model?: string
   history?: ChatTurn[]
+  page_type?: string
+  page_product_id?: string
 }
 
 export type IncomingEvent = {
-  type: 'session' | 'text_chunk' | 'response' | 'tool_start' | 'tool_result' | 'error'
+  type: 'session' | 'text_chunk' | 'response' | 'tool_start' | 'tool_result' | 'entity_updated' | 'error'
   message?: string
   success?: boolean
-  payload?: { session_id?: string; shop_id?: string; [key: string]: unknown }
+  payload?: { session_id?: string; shop_id?: string; entity?: string; id?: string; [key: string]: unknown }
 }

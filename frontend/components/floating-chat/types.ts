@@ -1,0 +1,22 @@
+export type ToolCall = {
+  name: string
+  input?: string
+  result?: string
+}
+
+export type ChatMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  imageIds?: string[]
+  toolCalls?: ToolCall[]
+  createdAt: number
+}
+
+export type StoredChat = {
+  id: string
+  sessionId: string
+  title: string
+  messages: ChatMessage[]
+  updatedAt: number
+}

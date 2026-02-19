@@ -100,7 +100,7 @@ func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams
 
 	product.ImageIDs = params.ImageIDs
 
-	_, _ = events.ProductUpdatedTopic.Publish(ctx, &events.ProductUpdated{ProductID: product.ID})
+	_, _ = events.ProductUpdatedTopic.Publish(ctx, productUpdatedEvent(product))
 	return &CreateProductResponse{Product: product}, nil
 }
 
@@ -233,8 +233,17 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, params *U
 		return nil, errs.WrapCode(err, errs.Internal, "failed to commit transaction")
 	}
 
-	_, _ = events.ProductUpdatedTopic.Publish(ctx, &events.ProductUpdated{ProductID: product.ID})
+	_, _ = events.ProductUpdatedTopic.Publish(ctx, productUpdatedEvent(product))
 	return product, nil
+}
+
+// productUpdatedEvent builds the event payload for AI indexing (avoids auth in subscription).
+func productUpdatedEvent(p *Product) *events.ProductUpdated {
+	ev := &events.ProductUpdated{ProductID: p.ID, ShopID: p.ShopID, Title: p.Title, Tags: p.Tags, Vendor: p.Vendor, ProductType: p.ProductType}
+	if p.Description != nil {
+		ev.Description = *p.Description
+	}
+	return ev
 }
 
 // DeleteProduct deletes a product and all its related data.

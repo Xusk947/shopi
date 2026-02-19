@@ -22,9 +22,13 @@ func NewShopTools(ctx context.Context) *ShopTools {
 	return &ShopTools{ctx: ctx}
 }
 
+// OnEntityUpdated is called when a tool successfully updates an entity so the frontend can refetch (avoid auto-save overwriting AI changes).
+type OnEntityUpdated func(entity, id string)
+
 // CreateShopTool creates a new shop.
 type CreateShopTool struct {
-	ctx context.Context
+	ctx             context.Context
+	onEntityUpdated OnEntityUpdated
 }
 
 func (t *CreateShopTool) Name() string {
@@ -45,14 +49,17 @@ func (t *CreateShopTool) Call(ctx context.Context, input string) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("failed to create shop: %v", err)
 	}
-
+	if t.onEntityUpdated != nil {
+		t.onEntityUpdated("shop", resp.Shop.ID)
+	}
 	return fmt.Sprintf("Shop created successfully: ID=%s, Name=%s, Slug=%s", resp.Shop.ID, resp.Shop.Name, resp.Shop.Slug), nil
 }
 
 // CreateProductTool creates a new product.
 type CreateProductTool struct {
-	ctx    context.Context
-	shopID string
+	ctx             context.Context
+	shopID          string
+	onEntityUpdated OnEntityUpdated
 }
 
 func (t *CreateProductTool) Name() string {
@@ -60,7 +67,7 @@ func (t *CreateProductTool) Name() string {
 }
 
 func (t *CreateProductTool) Description() string {
-	return "Creates a new product in the shop. Input should be a JSON string with 'title', 'description', 'price', and optionally 'tags', 'product_type', 'vendor'."
+	return "Creates a new product in the shop. Input JSON: 'title', 'description', 'price', and optionally 'tags', 'product_type', 'vendor', 'image_ids' (array of media IDs from uploaded chat images)."
 }
 
 func (t *CreateProductTool) Call(ctx context.Context, input string) (string, error) {
@@ -71,6 +78,7 @@ func (t *CreateProductTool) Call(ctx context.Context, input string) (string, err
 		Tags        []string `json:"tags"`
 		ProductType string   `json:"product_type"`
 		Vendor      string   `json:"vendor"`
+		ImageIDs    []string `json:"image_ids"`
 	}
 	if err := json.Unmarshal([]byte(input), &params); err != nil {
 		return "", fmt.Errorf("invalid input: %v", err)
@@ -83,6 +91,7 @@ func (t *CreateProductTool) Call(ctx context.Context, input string) (string, err
 		ProductType: &params.ProductType,
 		Vendor:      &params.Vendor,
 		Tags:        params.Tags,
+		ImageIDs:    params.ImageIDs,
 	})
 	if err != nil {
 		return "", fmt.Errorf("failed to create product: %v", err)
@@ -97,14 +106,17 @@ func (t *CreateProductTool) Call(ctx context.Context, input string) (string, err
 	if err != nil {
 		return "", fmt.Errorf("failed to create product variant: %v", err)
 	}
-
+	if t.onEntityUpdated != nil {
+		t.onEntityUpdated("product", prodResp.Product.ID)
+	}
 	return fmt.Sprintf("Product '%s' created successfully with ID=%s", prodResp.Product.Title, prodResp.Product.ID), nil
 }
 
 // UpdateShopTool updates a shop's name, description, or logo.
 type UpdateShopTool struct {
-	ctx    context.Context
-	shopID string
+	ctx             context.Context
+	shopID          string
+	onEntityUpdated OnEntityUpdated
 }
 
 func (t *UpdateShopTool) Name() string { return "update_shop" }
@@ -122,18 +134,22 @@ func (t *UpdateShopTool) Call(ctx context.Context, input string) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("failed to update shop: %v", err)
 	}
+	if t.onEntityUpdated != nil {
+		t.onEntityUpdated("shop", t.shopID)
+	}
 	return "Shop updated successfully.", nil
 }
 
-// UpdateProductTool updates a product (title, description, images, etc.).
+// UpdateProductTool updates a product (title, description, tags, vendor, type, images, status).
 type UpdateProductTool struct {
-	ctx context.Context
+	ctx             context.Context
+	onEntityUpdated OnEntityUpdated
 }
 
 func (t *UpdateProductTool) Name() string { return "update_product" }
 
 func (t *UpdateProductTool) Description() string {
-	return "Updates a product. Input JSON: {\"product_id\": \"...\", \"title\": \"...\", \"description\": \"...\", \"image_ids\": [\"id1\", ...]}. All except product_id optional."
+	return "Updates a product. Input JSON: {\"product_id\": \"...\" (required), \"title\": \"...\", \"description\": \"...\", \"tags\": [\"tag1\"], \"vendor\": \"...\", \"product_type\": \"...\", \"status\": \"draft\"|\"active\", \"image_ids\": [\"id1\", ...]}. All except product_id optional."
 }
 
 func (t *UpdateProductTool) Call(ctx context.Context, input string) (string, error) {
@@ -141,6 +157,10 @@ func (t *UpdateProductTool) Call(ctx context.Context, input string) (string, err
 		ProductID   string   `json:"product_id"`
 		Title       *string  `json:"title"`
 		Description *string  `json:"description"`
+		Tags        []string `json:"tags"`
+		Vendor      *string  `json:"vendor"`
+		ProductType *string  `json:"product_type"`
+		Status      *string  `json:"status"`
 		ImageIDs    []string `json:"image_ids"`
 	}
 	if err := json.Unmarshal([]byte(input), &params); err != nil {
@@ -152,24 +172,155 @@ func (t *UpdateProductTool) Call(ctx context.Context, input string) (string, err
 	up := products.UpdateProductParams{
 		Title:       params.Title,
 		Description: params.Description,
+		Tags:        params.Tags,
+		Vendor:      params.Vendor,
+		ProductType: params.ProductType,
 		ImageIDs:    params.ImageIDs,
 	}
-	if len(params.ImageIDs) == 0 {
-		up.ImageIDs = nil
-	} else {
+	if len(params.ImageIDs) > 0 {
 		up.ImageIDs = params.ImageIDs
+	}
+	if params.Status != nil {
+		st := products.ProductStatus(*params.Status)
+		up.Status = &st
 	}
 	_, err := products.UpdateProduct(t.ctx, params.ProductID, &up)
 	if err != nil {
 		return "", fmt.Errorf("failed to update product: %v", err)
 	}
+	if t.onEntityUpdated != nil {
+		t.onEntityUpdated("product", params.ProductID)
+	}
 	return "Product updated successfully.", nil
+}
+
+// CreateProductOptionTool adds an option (e.g. Size, Color) to a product.
+type CreateProductOptionTool struct {
+	ctx context.Context
+}
+
+func (t *CreateProductOptionTool) Name() string { return "create_product_option" }
+
+func (t *CreateProductOptionTool) Description() string {
+	return "Adds an option to a product (e.g. Size, Color). Input JSON: {\"product_id\": \"...\", \"name\": \"Size\", \"position\": 0, \"values\": [{\"value\": \"S\"}, {\"value\": \"M\"}, {\"value\": \"L\"}]}. Optionally each value can have \"image_ids\": []."
+}
+
+func (t *CreateProductOptionTool) Call(ctx context.Context, input string) (string, error) {
+	var params struct {
+		ProductID string `json:"product_id"`
+		Name      string `json:"name"`
+		Position  int    `json:"position"`
+		Values    []struct {
+			Value   string   `json:"value"`
+			ImageIDs []string `json:"image_ids"`
+		} `json:"values"`
+	}
+	if err := json.Unmarshal([]byte(input), &params); err != nil {
+		return "", fmt.Errorf("invalid input: %v", err)
+	}
+	if params.ProductID == "" || params.Name == "" {
+		return "", fmt.Errorf("product_id and name are required")
+	}
+	values := make([]products.CreateOptionValueParams, len(params.Values))
+	for i, v := range params.Values {
+		values[i] = products.CreateOptionValueParams{Value: v.Value, ImageIDs: v.ImageIDs}
+	}
+	opts := &products.CreateOptionParams{
+		ProductID: params.ProductID,
+		Name:      params.Name,
+		Position:  params.Position,
+		Values:    values,
+	}
+	resp, err := products.CreateOption(t.ctx, params.ProductID, opts)
+	if err != nil {
+		return "", fmt.Errorf("failed to create option: %v", err)
+	}
+	return fmt.Sprintf("Option '%s' created for product (id=%s).", resp.Option.Name, resp.Option.ID), nil
+}
+
+// CreateProductVariantTool adds a variant (e.g. default or size/color combo) to a product.
+type CreateProductVariantTool struct {
+	ctx context.Context
+}
+
+func (t *CreateProductVariantTool) Name() string { return "create_product_variant" }
+
+func (t *CreateProductVariantTool) Description() string {
+	return "Adds a variant to a product (price, title). Input JSON: {\"product_id\": \"...\", \"title\": \"Default\", \"price\": 99.99, \"option_value_ids\": [], \"image_ids\": []}. title and price recommended."
+}
+
+func (t *CreateProductVariantTool) Call(ctx context.Context, input string) (string, error) {
+	var params struct {
+		ProductID      string   `json:"product_id"`
+		Title          string   `json:"title"`
+		Price          *float64 `json:"price"`
+		OptionValueIDs []string `json:"option_value_ids"`
+		ImageIDs       []string `json:"image_ids"`
+	}
+	if err := json.Unmarshal([]byte(input), &params); err != nil {
+		return "", fmt.Errorf("invalid input: %v", err)
+	}
+	if params.ProductID == "" {
+		return "", fmt.Errorf("product_id is required")
+	}
+	if params.Title == "" {
+		params.Title = "Default"
+	}
+	opts := &products.CreateVariantParams{
+		ProductID:         params.ProductID,
+		Title:              params.Title,
+		Price:              params.Price,
+		OptionValueIDs:     params.OptionValueIDs,
+		ImageIDs:           params.ImageIDs,
+	}
+	resp, err := products.CreateVariant(t.ctx, params.ProductID, opts)
+	if err != nil {
+		return "", fmt.Errorf("failed to create variant: %v", err)
+	}
+	return fmt.Sprintf("Variant '%s' created (id=%s). Price: %v", resp.Variant.Title, resp.Variant.ID, resp.Variant.Price), nil
+}
+
+// UpdateProductVariantTool updates a variant (e.g. price, title).
+type UpdateProductVariantTool struct {
+	ctx context.Context
+}
+
+func (t *UpdateProductVariantTool) Name() string { return "update_product_variant" }
+
+func (t *UpdateProductVariantTool) Description() string {
+	return "Updates a product variant. Input JSON: {\"variant_id\": \"...\", \"title\": \"...\", \"price\": 99.99, \"inventory_quantity\": 10}. All except variant_id optional."
+}
+
+func (t *UpdateProductVariantTool) Call(ctx context.Context, input string) (string, error) {
+	var params struct {
+		VariantID         string   `json:"variant_id"`
+		Title             *string  `json:"title"`
+		Price             *float64 `json:"price"`
+		InventoryQuantity *int     `json:"inventory_quantity"`
+	}
+	if err := json.Unmarshal([]byte(input), &params); err != nil {
+		return "", fmt.Errorf("invalid input: %v", err)
+	}
+	if params.VariantID == "" {
+		return "", fmt.Errorf("variant_id is required")
+	}
+	up := products.UpdateVariantParams{
+		Title:             params.Title,
+		Price:             params.Price,
+		InventoryQuantity: params.InventoryQuantity,
+	}
+	_, err := products.UpdateVariant(t.ctx, params.VariantID, &up)
+	if err != nil {
+		return "", fmt.Errorf("failed to update variant: %v", err)
+	}
+	return "Variant updated successfully.", nil
 }
 
 // UpdateThemeTool updates a shop's theme colors and fonts.
 type UpdateThemeTool struct {
-	ctx    context.Context
-	shopID string
+	ctx             context.Context
+	shopID          string
+	onEntityUpdated OnEntityUpdated
 }
 
 func (t *UpdateThemeTool) Name() string { return "update_theme" }
@@ -186,6 +337,9 @@ func (t *UpdateThemeTool) Call(ctx context.Context, input string) (string, error
 	_, err := shops.UpdateTheme(t.ctx, t.shopID, &params)
 	if err != nil {
 		return "", fmt.Errorf("failed to update theme: %v", err)
+	}
+	if t.onEntityUpdated != nil {
+		t.onEntityUpdated("theme", t.shopID)
 	}
 	return "Theme updated successfully.", nil
 }
@@ -328,13 +482,16 @@ func (t *GetUploadURLTool) Call(ctx context.Context, input string) (string, erro
 	return string(b), nil
 }
 
-func GetAgentTools(ctx context.Context, shopID string) []tools.Tool {
+func GetAgentTools(ctx context.Context, shopID string, onEntityUpdated OnEntityUpdated) []tools.Tool {
 	list := []tools.Tool{
-		&CreateShopTool{ctx: ctx},
-		&CreateProductTool{ctx: ctx, shopID: shopID},
-		&UpdateShopTool{ctx: ctx, shopID: shopID},
-		&UpdateProductTool{ctx: ctx},
-		&UpdateThemeTool{ctx: ctx, shopID: shopID},
+		&CreateShopTool{ctx: ctx, onEntityUpdated: onEntityUpdated},
+		&CreateProductTool{ctx: ctx, shopID: shopID, onEntityUpdated: onEntityUpdated},
+		&UpdateShopTool{ctx: ctx, shopID: shopID, onEntityUpdated: onEntityUpdated},
+		&UpdateProductTool{ctx: ctx, onEntityUpdated: onEntityUpdated},
+		&CreateProductOptionTool{ctx: ctx},
+		&CreateProductVariantTool{ctx: ctx},
+		&UpdateProductVariantTool{ctx: ctx},
+		&UpdateThemeTool{ctx: ctx, shopID: shopID, onEntityUpdated: onEntityUpdated},
 		&UpdateThemePageTool{ctx: ctx, shopID: shopID},
 		&UpdateThemeComponentTool{ctx: ctx, shopID: shopID},
 		&SuggestPaletteTool{ctx: ctx},

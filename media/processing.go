@@ -111,7 +111,9 @@ type TransformParams struct {
 	Fit    string // cover, contain, fill
 }
 
-func (s *Service) getOrCreateTransformedImage(ctx context.Context, media *MediaFile, params TransformParams) (string, error) {
+// getOrCreateTransformedCacheKey returns the MediaCache storage key for a transformed image,
+// creating and caching it if it doesn't exist yet.
+func (s *Service) getOrCreateTransformedCacheKey(ctx context.Context, media *MediaFile, params TransformParams) (string, error) {
 	paramsStr := fmt.Sprintf("w=%d&h=%d&fit=%s", params.Width, params.Height, params.Fit)
 
 	var cached MediaCacheEntry
@@ -122,7 +124,7 @@ func (s *Service) getOrCreateTransformedImage(ctx context.Context, media *MediaF
 	`, media.ID, paramsStr).Scan(&cached.ID, &cached.MediaID, &cached.TransformParams, &cached.StorageKey, &cached.FileSizeBytes, &cached.Width, &cached.Height, &cached.CreatedAt)
 
 	if err == nil {
-		return MediaCache.PublicURL(cached.StorageKey).String(), nil
+		return cached.StorageKey, nil
 	}
 
 	sourceKey := media.StorageKey
@@ -154,20 +156,18 @@ func (s *Service) getOrCreateTransformedImage(ctx context.Context, media *MediaF
 	}
 
 	var webpBuf bytes.Buffer
-	err = webp.Encode(&webpBuf, resized, &webp.Options{Quality: 85})
-	if err != nil {
+	if err = webp.Encode(&webpBuf, resized, &webp.Options{Quality: 85}); err != nil {
 		return "", errs.WrapCode(err, errs.Internal, "failed to encode transformed image")
 	}
 
 	cacheKey := fmt.Sprintf("cache/%s/%s.webp", media.ID, paramsStr)
 
 	writer := MediaCache.Upload(ctx, cacheKey)
-	_, err = writer.Write(webpBuf.Bytes())
-	if err != nil {
+	if _, err = writer.Write(webpBuf.Bytes()); err != nil {
 		writer.Abort(err)
 		return "", errs.WrapCode(err, errs.Internal, "failed to upload transformed image")
 	}
-	if err := writer.Close(); err != nil {
+	if err = writer.Close(); err != nil {
 		return "", errs.WrapCode(err, errs.Internal, "failed to finalize transformed upload")
 	}
 
@@ -176,16 +176,23 @@ func (s *Service) getOrCreateTransformedImage(ctx context.Context, media *MediaF
 	w := bounds.Dx()
 	h := bounds.Dy()
 
-	_, err = s.db.Exec(ctx, `
+	if _, err = s.db.Exec(ctx, `
 		INSERT INTO media_cache (id, media_id, transform_params, storage_key, file_size_bytes, width, height, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, cacheID.String(), media.ID, paramsStr, cacheKey, int64(webpBuf.Len()), w, h, time.Now())
-
-	if err != nil {
+	`, cacheID.String(), media.ID, paramsStr, cacheKey, int64(webpBuf.Len()), w, h, time.Now()); err != nil {
 		return "", errs.WrapCode(err, errs.Internal, "failed to save cache entry")
 	}
 
-	return MediaCache.PublicURL(cacheKey).String(), nil
+	return cacheKey, nil
+}
+
+// getOrCreateTransformedImage is kept for callers that need a public URL (e.g. GetImageURL).
+func (s *Service) getOrCreateTransformedImage(ctx context.Context, media *MediaFile, params TransformParams) (string, error) {
+	key, err := s.getOrCreateTransformedCacheKey(ctx, media, params)
+	if err != nil {
+		return "", err
+	}
+	return MediaCache.PublicURL(key).String(), nil
 }
 
 func resizeCover(img image.Image, targetW, targetH int) image.Image {

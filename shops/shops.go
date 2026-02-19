@@ -80,9 +80,22 @@ func (s *Service) CreateShop(ctx context.Context, params *CreateShopParams) (*Cr
 		INSERT INTO shops (id, user_id, name, slug, description, logo_url, is_active, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 	`, shop.ID, shop.UserID, shop.Name, shop.Slug, shop.Description, shop.LogoURL, shop.IsActive, shop.CreatedAt, shop.UpdatedAt)
-
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to insert shop")
+	}
+
+	theme := s.themeWithDefaults(shop.ID)
+	theme.CreatedAt = now
+	theme.UpdatedAt = now
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO shop_themes (
+			shop_id, primary_color, background_color, accent_color, text_color, text_muted_color,
+			font_heading, font_body, header_style, border_radius, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+	`, theme.ShopID, theme.PrimaryColor, theme.BackgroundColor, theme.AccentColor, theme.TextColor,
+		theme.TextMutedColor, theme.FontHeading, theme.FontBody, theme.HeaderStyle, theme.BorderRadius, now)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to insert default theme")
 	}
 
 	return &CreateShopResponse{Shop: shop}, nil

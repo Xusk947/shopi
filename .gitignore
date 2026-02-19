@@ -9,3 +9,12 @@ rust-embed-service/target/
 rust-embed-service/models/
 rust-embed-service/output/
 *.onnx
+
+# Test assets and output
+media/sample.png
+media/testdata/sample.png
+media/testdata/output/
+*.test
+coverage.out
+coverage.html
+*.coverprofile

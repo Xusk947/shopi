@@ -2,12 +2,18 @@ package media
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"encore.dev/beta/errs"
 	"encore.dev/storage/sqldb"
 )
+
+const imgCacheControl = "public, max-age=31536000, immutable"
 
 // GetMedia retrieves media file metadata by ID.
 //
@@ -73,12 +79,25 @@ func (s *Service) GetImageURL(ctx context.Context, mediaID string, params *GetIm
 	return &GetImageURLResponse{URL: transformedURL}, nil
 }
 
-// ServeImage serves an image directly with optional transformations (CDN-like endpoint).
+// ServeImage streams an image from storage directly to the client.
+// For transforms (?w=&h=&fit=) a redirect to the cached version is used.
 //
 //encore:api public raw method=GET path=/cdn/:mediaID
 func (s *Service) ServeImage(w http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
 	mediaID := req.PathValue("mediaID")
+	if mediaID == "" {
+		// Raw endpoint: PathValue может не заполняться — достаём ID из пути вручную.
+		path := strings.TrimPrefix(req.URL.Path, "/cdn/")
+		if i := strings.Index(path, "?"); i >= 0 {
+			path = path[:i]
+		}
+		mediaID = strings.Trim(path, "/")
+	}
+	if mediaID == "" {
+		errs.HTTPError(w, &errs.Error{Code: errs.InvalidArgument, Message: "media ID required"})
+		return
+	}
 
 	media, err := s.getMediaByID(ctx, mediaID)
 	if err != nil {
@@ -89,36 +108,48 @@ func (s *Service) ServeImage(w http.ResponseWriter, req *http.Request) {
 	widthStr := req.URL.Query().Get("w")
 	heightStr := req.URL.Query().Get("h")
 	fit := req.URL.Query().Get("fit")
-
 	width, _ := strconv.Atoi(widthStr)
 	height, _ := strconv.Atoi(heightStr)
 
-	if width == 0 && height == 0 {
-		var redirectURL string
-		if media.WebpStorageKey != nil {
-			redirectURL = MediaCache.PublicURL(*media.WebpStorageKey).String()
-		} else {
-			redirectURL = MediaCache.PublicURL(media.StorageKey).String()
+	// Redirect to cached transform URL when dimensions are requested.
+	if width > 0 || height > 0 {
+		if fit == "" {
+			fit = "cover"
 		}
-		http.Redirect(w, req, redirectURL, http.StatusFound)
+		transformedURL, err := s.getOrCreateTransformedImage(ctx, media, TransformParams{
+			Width:  width,
+			Height: height,
+			Fit:    fit,
+		})
+		if err != nil {
+			errs.HTTPError(w, err)
+			return
+		}
+		http.Redirect(w, req, transformedURL, http.StatusFound)
 		return
 	}
 
-	if fit == "" {
-		fit = "cover"
-	}
+	// Stream the original file directly from MediaOriginals.
+	// We always have the original — it was uploaded there during CompleteUpload.
+	r := MediaOriginals.Download(ctx, media.StorageKey)
+	defer r.Close()
 
-	transformedURL, err := s.getOrCreateTransformedImage(ctx, media, TransformParams{
-		Width:  width,
-		Height: height,
-		Fit:    fit,
-	})
+	data, err := io.ReadAll(r)
 	if err != nil {
-		errs.HTTPError(w, err)
+		errs.HTTPError(w, &errs.Error{Code: errs.Internal, Message: "failed to read image"})
 		return
 	}
 
-	http.Redirect(w, req, transformedURL, http.StatusFound)
+	mimeType := media.MimeType
+	if mimeType == "" || !strings.HasPrefix(mimeType, "image/") {
+		mimeType = "image/jpeg"
+	}
+
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("Cache-Control", imgCacheControl)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 // DeleteMedia deletes a media file and all its cached variants.
@@ -239,6 +270,52 @@ func (s *Service) ListMedia(ctx context.Context, params *ListMediaParams) (*List
 	return &ListMediaResponse{Media: media, Total: total}, nil
 }
 
+const maxImageBytesForAI = 4 * 1024 * 1024 // 4MB per image for LLM context
+
+// GetImageBytesResponse returns raw image bytes (base64-encoded in JSON) for use by the AI service.
+type GetImageBytesResponse struct {
+	Data     string `json:"data"`      // base64-encoded image bytes
+	MimeType string `json:"mime_type"` // e.g. image/png, image/jpeg
+}
+
+// GetImageBytes returns image bytes for the given media ID. Used by the AI service to pass images to the LLM.
+// Fails if the file is larger than maxImageBytesForAI. Prefers WebP for smaller size when available.
+//
+//encore:api private method=GET path=/internal/media/:mediaID/bytes
+func (s *Service) GetImageBytes(ctx context.Context, mediaID string) (*GetImageBytesResponse, error) {
+	media, err := s.getMediaByID(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	var reader io.ReadCloser
+	var mime string
+	if media.WebpStorageKey != nil {
+		reader = MediaCache.Download(ctx, *media.WebpStorageKey)
+		mime = "image/webp"
+	} else {
+		reader = MediaOriginals.Download(ctx, media.StorageKey)
+		mime = media.MimeType
+		if mime == "" {
+			mime = "image/png"
+		}
+		if !strings.HasPrefix(mime, "image/") {
+			mime = "image/jpeg"
+		}
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, maxImageBytesForAI+1))
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to read media")
+	}
+	if int64(len(data)) > maxImageBytesForAI {
+		return nil, &errs.Error{Code: errs.InvalidArgument, Message: "image too large for chat (max 4MB)"}
+	}
+	return &GetImageBytesResponse{
+		Data:     base64.StdEncoding.EncodeToString(data),
+		MimeType: mime,
+	}, nil
+}
+
 func (s *Service) getMediaByID(ctx context.Context, mediaID string) (*MediaFile, error) {
 	var m MediaFile
 	err := s.db.QueryRow(ctx, `
@@ -246,7 +323,7 @@ func (s *Service) getMediaByID(ctx context.Context, mediaID string) (*MediaFile,
 		FROM media_files WHERE id = $1
 	`, mediaID).Scan(&m.ID, &m.ShopID, &m.OriginalFilename, &m.MimeType, &m.FileSizeBytes, &m.Width, &m.Height, &m.StorageKey, &m.WebpStorageKey, &m.AltText, &m.CreatedAt, &m.UpdatedAt)
 
-	if err == sqldb.ErrNoRows {
+	if errors.Is(err, sqldb.ErrNoRows) {
 		return nil, &errs.Error{Code: errs.NotFound, Message: "media not found"}
 	} else if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to query media")

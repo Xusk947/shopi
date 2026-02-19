@@ -47,11 +47,20 @@ func (s *Service) HandleThemeComponentUpdated(ctx context.Context, event *events
 }
 
 // HandleProductUpdated indexes the product for RAG (idempotent).
+// Uses event payload (no auth) so the subscription does not call back into products.
 func (s *Service) HandleProductUpdated(ctx context.Context, event *events.ProductUpdated) error {
-	if event == nil || event.ProductID == "" {
+	if event == nil || event.ProductID == "" || event.ShopID == "" || event.Title == "" {
 		return nil
 	}
-	err := s.ReindexProduct(ctx, &ReindexProductParams{ProductID: event.ProductID})
+	err := s.IndexProduct(ctx, &IndexProductParams{
+		ShopID:      event.ShopID,
+		ProductID:   event.ProductID,
+		Title:       event.Title,
+		Description: event.Description,
+		Tags:        event.Tags,
+		Vendor:      event.Vendor,
+		ProductType: event.ProductType,
+	})
 	if err != nil {
 		log.Printf("[ai] index product %q: %v", event.ProductID, err)
 		return err

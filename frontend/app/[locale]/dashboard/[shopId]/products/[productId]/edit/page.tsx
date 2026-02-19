@@ -60,6 +60,17 @@ export default function ProductEditPage() {
     }
   }, [session, isPending, router, locale, productId])
 
+  // When the AI updates this product via chat, refetch so form shows AI changes and auto-save does not overwrite them
+  useEffect(() => {
+    const onEntityUpdated = (e: CustomEvent<{ entity: string; id: string }>) => {
+      if (e.detail?.entity === 'product' && e.detail?.id === productId) {
+        fetchProduct()
+      }
+    }
+    window.addEventListener('chat-entity-updated', onEntityUpdated as EventListener)
+    return () => window.removeEventListener('chat-entity-updated', onEntityUpdated as EventListener)
+  }, [productId])
+
   const fetchProduct = async () => {
     try {
       const data = await encoreClient.products.GetProduct(productId)

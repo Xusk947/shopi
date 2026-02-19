@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useState, useMemo, useCallback, useRef } from 'react'
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from 'react-resizable-panels'
 import {
   ThemeEditorSidebar,
@@ -32,6 +33,19 @@ export function ThemeEditorLayout ({
   themesList,
   firstProductId
 }: ThemeEditorLayoutProps) {
+  const router = useRouter()
+
+  // When the AI updates theme via chat, refresh so we show AI changes and avoid overwriting them
+  useEffect(() => {
+    const onEntityUpdated = (e: CustomEvent<{ entity: string; id: string }>) => {
+      if (e.detail?.entity === 'theme' && e.detail?.id === shopId) {
+        router.refresh()
+      }
+    }
+    window.addEventListener('chat-entity-updated', onEntityUpdated as EventListener)
+    return () => window.removeEventListener('chat-entity-updated', onEntityUpdated as EventListener)
+  }, [shopId, router])
+
   const pagesList = useMemo(() => themeFull.pages ?? [], [themeFull.pages])
   const componentsList = useMemo(() => themeFull.components ?? [], [themeFull.components])
   const themeName = themeFull.theme?.name ?? 'nike'

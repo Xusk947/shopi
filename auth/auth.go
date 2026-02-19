@@ -301,6 +301,21 @@ type ValidateTokenResponse struct {
 	UserID string `json:"user_id"`
 }
 
+// GetUserByIDParams is the input for GetUserByID.
+type GetUserByIDParams struct {
+	UserID string `json:"user_id"`
+}
+
+// GetUserByID returns the user by ID. Used by other services (e.g. ai) to build auth context for raw endpoints (e.g. WebSocket) after validating the token.
+//
+//encore:api private
+func (s *Service) GetUserByID(ctx context.Context, params *GetUserByIDParams) (*User, error) {
+	if params == nil || params.UserID == "" {
+		return nil, &errs.Error{Code: errs.InvalidArgument, Message: "user_id required"}
+	}
+	return s.GetUser(ctx, params.UserID)
+}
+
 // ValidateToken returns the user ID for a valid session token, or an error if invalid/expired.
 // Used by other services (e.g. ai) to resolve auth from raw requests (e.g. WebSocket) that send the token in cookie/header.
 //
