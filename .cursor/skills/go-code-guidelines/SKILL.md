@@ -75,15 +75,125 @@ package user
 
 ## Code Organization
 
-### File Structure
+### File Size and Structure
 
-Organize files logically:
+**Keep files under 300 lines**. Large files are hard to navigate and maintain.
+
+**File organization within a file:**
 1. Package declaration and imports
 2. Constants and variables
 3. Types
 4. Constructors (`New*` functions)
 5. Public methods
 6. Private methods
+
+**When a file exceeds 300 lines:**
+- Split by responsibility into separate files
+- Group related functionality together
+- Use sub-packages or internal packages for organization
+- Keep related types and functions together
+
+### Directory and Package Organization
+
+**For Encore services, organize code into logical sub-packages using folders:**
+
+```
+service/
+  service.go          # Main service struct and initialization (< 300 lines)
+  api.go              # API endpoints (< 300 lines)
+  types.go            # Request/response types (< 300 lines)
+  internal/           # Internal sub-packages
+    tools/            # Group related tools in a folder
+      shop.go         # Shop-related tools
+      product.go      # Product-related tools
+      theme.go        # Theme-related tools
+      media.go        # Media-related tools
+    agent/            # Agent-related code
+      agent.go
+      prompts.go
+    retrieval/         # RAG/retrieval logic
+      search.go
+      format.go
+    embeddings/        # Embedding operations
+      save.go
+      query.go
+  migrations/
+    1_create_table.up.sql
+```
+
+**Guidelines:**
+- **Use folders to group related files** - don't use suffixes like `_tools`, `_utils`, `_helpers`
+- **Group by domain/functionality**, not by type (prefer `tools/shop.go` over `shop_tools.go`)
+- **Main service file** (`service.go`): Service struct, initialization, core API endpoints
+- **Separate files by domain**: `api.go`, `types.go`, `agent.go`, etc.
+- **Use `internal/` sub-packages** for complex functionality that doesn't need to be exported
+- **Each file should have a single, clear purpose**
+- **Group related types and functions** in the same file
+- **Keep related code together** - don't split unnecessarily
+
+**Naming convention:**
+- ✅ **Good**: `tools/shop.go`, `tools/product.go`, `agent/prompts.go`
+- ❌ **Bad**: `shop_tools.go`, `product_tools.go`, `agent_prompts.go`
+
+**Why use folders instead of suffixes:**
+- **Better organization**: Related files grouped together visually in file explorer
+- **Clearer package boundaries**: Each folder is a separate package with its own namespace
+- **Easier navigation**: IDEs show folder structure, making it easier to find related code
+- **Follows Go conventions**: Package name matches directory name (standard Go practice)
+- **Reduces file name clutter**: No need for suffixes like `_tools`, `_utils`, `_helpers`
+- **Scalability**: Easy to add more files without cluttering root directory
+- **Import clarity**: `import "encore.app/service/internal/tools"` is clearer than many `_tools.go` files
+
+**Example:**
+```go
+// Instead of:
+ai/
+  shop_tools.go
+  product_tools.go
+  theme_tools.go
+  media_tools.go
+
+// Use:
+ai/
+  internal/
+    tools/
+      shop.go
+      product.go
+      theme.go
+      media.go
+```
+
+**Package structure:**
+- Files in `internal/tools/` use `package tools`
+- Import from main package: `import agenttools "encore.app/ai/internal/tools"`
+- Export types/functions with capital letters for cross-package access
+
+**Example refactoring:**
+
+**Before (one large file):**
+```
+service.go (500 lines)
+  - Service struct
+  - 10 API endpoints
+  - 20 types
+  - Agent logic
+  - RAG logic
+```
+
+**After (organized files):**
+```
+service/
+  service.go (100 lines)      # Service struct, initService
+  api.go (150 lines)           # API endpoints
+  types.go (80 lines)          # Request/response types
+  internal/
+    agent/
+      agent.go (200 lines)     # Agent execution
+      prompts.go (150 lines)   # Prompt building
+    retrieval/
+      search.go (200 lines)    # RAG search
+      format.go (100 lines)    # Context formatting
+```
 
 ### Package Design
 

@@ -34,6 +34,6 @@ export function generateId(): string {
 
 export function truncateTitle(text: string): string {
   const t = text.trim()
-  if (t.length <= MAX_TITLE_LEN) return t || 'Новый чат'
+  if (t.length <= MAX_TITLE_LEN) return t || 'New chat'
   return t.slice(0, MAX_TITLE_LEN).trim() + '…'
 }

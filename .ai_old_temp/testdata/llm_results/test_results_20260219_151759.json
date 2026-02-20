@@ -1,0 +1,321 @@
+{
+  "started": "2026-02-19T15:17:59.077113644Z",
+  "completed": "2026-02-19T15:18:48.898647443Z",
+  "results": [
+    {
+      "test_name": "TestAgentWithLLM_SimpleGreeting",
+      "timestamp": "2026-02-19T15:17:59.077112342Z",
+      "prompt": "Привет! Как дела?",
+      "expected": "привет",
+      "actual": "",
+      "passed": false,
+      "error": "internal: agent execution failed: agent not finished before max iterations",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "8.995925963s",
+      "metadata": {
+        "description": "Simple greeting test",
+        "shop_id": "",
+        "test_type": "agent_llm"
+      }
+    },
+    {
+      "test_name": "TestAgentWithLLM_ShopCreationQuestion",
+      "timestamp": "2026-02-19T15:18:05.743428428Z",
+      "prompt": "Как создать магазин?",
+      "expected": "создать",
+      "actual": "Магазин \"Мой Новый Магазин\" успешно создан! Его ID: 019c767a-c6e1-73eb-b017-a5a78e1072f1. Вы можете начать добавлять товары или настраивать его дизайн.",
+      "passed": false,
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "6.665958311s",
+      "metadata": {
+        "description": "Question about shop creation",
+        "shop_id": "",
+        "test_type": "agent_llm"
+      }
+    },
+    {
+      "test_name": "TestAgentWithLLM_ProductQuestion",
+      "timestamp": "2026-02-19T15:18:14.652166677Z",
+      "prompt": "Что такое товар?",
+      "expected": "товар",
+      "actual": "",
+      "passed": false,
+      "error": "internal: agent execution failed: agent not finished before max iterations",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "8.908138848s",
+      "metadata": {
+        "description": "Question about products",
+        "shop_id": "test-shop-123",
+        "test_type": "agent_llm"
+      }
+    },
+    {
+      "test_name": "TestAgentEndpoint_HelloWorld",
+      "timestamp": "2026-02-19T15:18:21.310041928Z",
+      "prompt": "Привет!",
+      "expected": "привет",
+      "actual": "",
+      "passed": false,
+      "error": "internal: agent execution failed: agent not finished before max iterations",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "6.633609291s",
+      "metadata": {
+        "shop_id": "",
+        "test_type": "agent_endpoint"
+      }
+    },
+    {
+      "test_name": "TestAgentEndpoint_HelpRequest",
+      "timestamp": "2026-02-19T15:18:36.594764899Z",
+      "prompt": "Помоги мне",
+      "expected": "помощь",
+      "actual": "",
+      "passed": false,
+      "error": "internal: agent execution failed: agent not finished before max iterations",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "15.284359826s",
+      "metadata": {
+        "shop_id": "",
+        "test_type": "agent_endpoint"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat",
+      "timestamp": "2026-02-19T15:18:36.618421155Z",
+      "prompt": "Test prompt for tool calling",
+      "expected": "Tool should return success",
+      "actual": "Tool executed successfully",
+      "passed": true,
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "100ms",
+      "metadata": {
+        "shop_id": "test-shop",
+        "tool_name": "create_product"
+      }
+    },
+    {
+      "test_name": "Test_create_shop",
+      "timestamp": "2026-02-19T15:18:36.620863642Z",
+      "prompt": "{\"title\": \"Test Product\"}",
+      "expected": "success",
+      "actual": "Shop created successfully: ID=019c767b-474b-7b23-b064-c8474cda8c09, Name=, Slug=",
+      "passed": true,
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "duration": "1.223057ms",
+      "metadata": {
+        "shop_id": "test-shop",
+        "tool_name": "create_shop"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_create_shop",
+      "timestamp": "2026-02-19T15:18:40.836466762Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "failed to create shop: unauthenticated: user not authenticated",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "create_shop"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_create_product",
+      "timestamp": "2026-02-19T15:18:40.838977538Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "failed to create product: unauthenticated: user not authenticated",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "create_product"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_update_shop",
+      "timestamp": "2026-02-19T15:18:40.839477521Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "failed to update shop: unauthenticated: user not authenticated",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "update_shop"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_update_product",
+      "timestamp": "2026-02-19T15:18:40.83976347Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "product_id is required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "update_product"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_create_product_option",
+      "timestamp": "2026-02-19T15:18:40.839979989Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "product_id and name are required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "create_product_option"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_create_product_variant",
+      "timestamp": "2026-02-19T15:18:40.840260207Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "product_id is required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "create_product_variant"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_update_product_variant",
+      "timestamp": "2026-02-19T15:18:40.840562908Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "variant_id is required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "update_product_variant"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_update_theme",
+      "timestamp": "2026-02-19T15:18:40.840931433Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "failed to update theme: unauthenticated: user not authenticated",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "update_theme"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_update_theme_page",
+      "timestamp": "2026-02-19T15:18:40.841210289Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "route and mdx_body are required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "update_theme_page"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_update_theme_component",
+      "timestamp": "2026-02-19T15:18:40.841485248Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "component_key and mdx_body are required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "update_theme_component"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_suggest_palette",
+      "timestamp": "2026-02-19T15:18:48.898267165Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "[\"#F8F8F8\", \"#2980B9\", \"#E67E22\", \"#2C3E50\", \"#D3D3D3\"]",
+      "passed": true,
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 8056,
+        "shop_id": "test-shop",
+        "tool_name": "suggest_palette"
+      }
+    },
+    {
+      "test_name": "TestToolCall_JSONInputFormat_get_upload_url",
+      "timestamp": "2026-02-19T15:18:48.898645138Z",
+      "prompt": "{}",
+      "expected": "Tool should handle empty JSON (either succeed or return meaningful error)",
+      "actual": "",
+      "passed": true,
+      "error": "shop_id, filename, and file_size are required",
+      "provider": "auto",
+      "model": "auto",
+      "duration": "0s",
+      "metadata": {
+        "duration_ms": 0,
+        "shop_id": "test-shop",
+        "tool_name": "get_upload_url"
+      }
+    }
+  ]
+}

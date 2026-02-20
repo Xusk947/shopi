@@ -26,11 +26,19 @@ help:
   - echo "  gomake run embedder-download - Download Nomic ONNX models to rust-embed-service/models"
   - echo "  gomake run embedder-run      - Build and run embedder (PORT=8080)"
   - echo "  gomake run embedder-inspect  - Preprocess + embeddings to output/*.txt (put image in rust-embed-service/test_fixtures/sample.jpg)"
+  - echo ""
+  - echo "Genkit (AI observability):"
+  - echo "  gomake run genkit-run       - Encore + Genkit Developer UI (UI on :4001, API on :4000)"
 
 run:
   doc: Start Encore backend
   script:
   - encore run
+
+genkit-run:
+  doc: Run Encore with Genkit Developer UI. UI at http://localhost:4001, API at http://localhost:4002 (use ENCORE_API_URL=http://localhost:4002 for frontend)
+  script:
+  - genkit start --port=4002 -o -- encore run
 
 frontend-dev:
   doc: Start Next.js frontend dev server

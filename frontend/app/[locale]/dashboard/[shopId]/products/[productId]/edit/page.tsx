@@ -34,8 +34,18 @@ export default function ProductEditPage() {
 
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
+  const [aiStreaming, setAiStreaming] = useState(false)
   const [images, setImages] = useState<MediaFile[]>([])
   const [loadingImages, setLoadingImages] = useState(false)
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('chat-context-update', {
+      detail: { type: 'product_editor', product_id: productId }
+    }))
+    return () => {
+      window.dispatchEvent(new CustomEvent('chat-context-update', { detail: undefined }))
+    }
+  }, [productId])
 
   const [formData, setFormData] = useState({
     title: "",
@@ -143,8 +153,19 @@ export default function ProductEditPage() {
     }
   }
 
+  useEffect(() => {
+    const onStreamStart = () => setAiStreaming(true)
+    const onStreamDone = () => setAiStreaming(false)
+    window.addEventListener('chat-stream-start', onStreamStart)
+    window.addEventListener('chat-stream-done', onStreamDone)
+    return () => {
+      window.removeEventListener('chat-stream-start', onStreamStart)
+      window.removeEventListener('chat-stream-done', onStreamDone)
+    }
+  }, [])
+
   const handleAutoSave = useCallback(async () => {
-    if (!product || !formData.title || loading) return
+    if (!product || !formData.title || loading || aiStreaming) return
 
     // Helper to compare objects ignoring timestamps and internal IDs
     const isSame = (a: any, b: any) => {
@@ -350,13 +371,13 @@ export default function ProductEditPage() {
       console.error('Auto-save failed:', err)
       throw err
     }
-  }, [productId, product, formData, images, loading, encoreClient])
+  }, [productId, product, formData, images, loading, encoreClient, aiStreaming])
 
   const { status: autoSaveStatus } = useAutoSave({
     data: formData,
     onSave: handleAutoSave,
     delay: 1500,
-    enabled: !!product && !!formData.title && !loading
+    enabled: !!product && !!formData.title && !loading && !aiStreaming
   })
 
   const updateFormField = (field: string, value: any) => {

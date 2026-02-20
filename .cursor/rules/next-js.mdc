@@ -1,6 +1,6 @@
 ---
 description: 
-alwaysApply: true
+alwaysApply: false
 ---
 
 next js

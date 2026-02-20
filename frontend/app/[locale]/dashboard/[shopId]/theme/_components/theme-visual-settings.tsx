@@ -83,9 +83,10 @@ function toFields (t: shops.Theme): ThemeVisualFields {
 type Props = {
   shopTheme: shops.Theme
   onSave: (params: Partial<ThemeVisualFields>) => void | Promise<void>
+  disableAutoSave?: boolean
 }
 
-export function ThemeVisualSettings ({ shopTheme, onSave }: Props) {
+export function ThemeVisualSettings ({ shopTheme, onSave, disableAutoSave }: Props) {
   const [fields, setFields] = useState<ThemeVisualFields>(() => toFields(shopTheme))
   const [status, setStatus] = useState<SaveStatus>('idle')
 
@@ -114,6 +115,11 @@ export function ThemeVisualSettings ({ shopTheme, onSave }: Props) {
       isMountedRef.current = true
       return
     }
+    // If auto-save is disabled (e.g. AI is working), do not schedule save
+    if (disableAutoSave) {
+      if (timerRef.current) clearTimeout(timerRef.current)
+      return
+    }
     // Mark dirty immediately
     setStatus('dirty')
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -124,7 +130,7 @@ export function ThemeVisualSettings ({ shopTheme, onSave }: Props) {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [fields]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fields, disableAutoSave]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (key: keyof ThemeVisualFields, value: string) => {
     setFields(prev => ({ ...prev, [key]: value }))

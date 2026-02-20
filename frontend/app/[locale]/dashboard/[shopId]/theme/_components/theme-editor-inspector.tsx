@@ -32,6 +32,7 @@ type Props = {
   onPreviewRefresh: () => void
   onMdxBodyChange?: (newBody: string) => void
   onLivePreview?: (from: string, to: string) => void
+  disableAutoSave?: boolean
 }
 
 export function ThemeEditorInspector ({
@@ -47,7 +48,8 @@ export function ThemeEditorInspector ({
   onOpenMdxModal,
   onPreviewRefresh,
   onMdxBodyChange,
-  onLivePreview
+  onLivePreview,
+  disableAutoSave
 }: Props) {
   const [colorSaving, setColorSaving] = useState(false)
   const [radiusSaving, setRadiusSaving] = useState(false)
@@ -200,6 +202,7 @@ export function ThemeEditorInspector ({
                 onSave={handleColorSave}
                 onLivePreview={onLivePreview}
                 saving={colorSaving}
+                disableAutoSave={disableAutoSave}
               />
               <div className="border-t border-border pt-4">
                 <MdxRadiusEditor
@@ -219,7 +222,7 @@ export function ThemeEditorInspector ({
         {/* ── Theme tab ── */}
         <TabsContent value="theme" className="flex-1 min-h-0 overflow-y-auto m-0 p-3 space-y-5">
           <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Visual settings</p>
-          <ThemeVisualSettings shopTheme={shopTheme} onSave={onVisualSave} />
+          <ThemeVisualSettings shopTheme={shopTheme} onSave={onVisualSave} disableAutoSave={disableAutoSave} />
 
           <div className="border-t border-border pt-4">
             <ThemeImporter

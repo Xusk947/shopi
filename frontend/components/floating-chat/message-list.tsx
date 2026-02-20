@@ -10,17 +10,18 @@ interface MessageListProps {
   activeChat: StoredChat | null
   hasChats: boolean
   streaming: boolean
+  thinking: boolean
   streamingContent: string
   streamingToolCalls?: ToolCall[]
 }
 
 export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
-  ({ activeChat, hasChats, streaming, streamingContent, streamingToolCalls = [] }, ref) => {
+  ({ activeChat, hasChats, streaming, thinking, streamingContent, streamingToolCalls = [] }, ref) => {
     return (
       <div ref={ref} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
         <div className="p-3 space-y-3">
-          {activeChat
-            ? activeChat.messages.map((m) => (
+          {activeChat ? (
+              activeChat.messages.map((m) => (
                 <div
                   key={m.id}
                   className={cn(
@@ -60,12 +61,24 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
                   )}
                 </div>
               ))
-            : !hasChats && (
-                <p className="text-center text-sm text-muted-foreground py-8 px-2">
-                  Напишите сообщение — ассистент поможет с магазином и дизайном.
-                </p>
-              )}
+            ) : (
+              <p className="text-center text-sm text-muted-foreground py-8 px-2">
+                Type a message — the assistant will help with your store and design.
+              </p>
+            )}
 
+          {thinking && !streamingContent && (
+            <div className="mr-auto max-w-[95%] rounded-2xl bg-muted px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
+              <div className="flex items-center gap-2">
+                <div className="flex gap-1">
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" style={{ animationDelay: '0ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" style={{ animationDelay: '150ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" style={{ animationDelay: '300ms' }} />
+                </div>
+                <span className="text-muted-foreground">Thinking...</span>
+              </div>
+            </div>
+          )}
           {streaming && (streamingContent || streamingToolCalls.length > 0) && (
             <div className="mr-auto max-w-[95%] rounded-2xl bg-muted px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
               <AssistantMessage content={streamingContent} toolCalls={streamingToolCalls.length ? streamingToolCalls : undefined} className="text-foreground" />

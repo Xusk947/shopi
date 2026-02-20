@@ -23,6 +23,7 @@ export function FloatingChat() {
     pendingImageIds,
     uploadingImages,
     streaming,
+    thinking,
     streamingContent,
     streamingToolCalls,
     scrollContainerRef,
@@ -32,7 +33,8 @@ export function FloatingChat() {
     switchChat,
     addImagesToChat,
     removePendingImage,
-  } = useChat(shopId, pathname)
+    pageContext,
+  } = useChat(shopId)
 
   return (
     <div
@@ -46,14 +48,14 @@ export function FloatingChat() {
       {open ? (
         <div className="flex h-[min(78vh,720px)] min-h-[400px] w-full flex-col overflow-hidden">
           <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-2.5">
-            <span className="text-sm font-semibold text-foreground">Чат с ассистентом</span>
+            <span className="text-sm font-semibold text-foreground">Chat with assistant</span>
             <div className="flex gap-1">
               <Button
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
                 onClick={newChat}
-                aria-label="Новый чат"
+                aria-label="New chat"
               >
                 +
               </Button>
@@ -62,7 +64,7 @@ export function FloatingChat() {
                 size="icon"
                 className="h-8 w-8"
                 onClick={() => setOpen(false)}
-                aria-label="Свернуть"
+                aria-label="Collapse"
               >
                 −
               </Button>
@@ -78,6 +80,7 @@ export function FloatingChat() {
                 activeChat={activeChat}
                 hasChats={chats.length > 0}
                 streaming={streaming}
+                thinking={thinking}
                 streamingContent={streamingContent}
                 streamingToolCalls={streamingToolCalls}
               />
@@ -91,6 +94,7 @@ export function FloatingChat() {
                 uploadingImages={uploadingImages}
                 streaming={streaming}
                 fileInputRef={fileInputRef}
+                pageContext={pageContext}
               />
             </div>
           </div>
@@ -100,9 +104,9 @@ export function FloatingChat() {
           size="lg"
           className="rounded-full shadow-lg"
           onClick={() => setOpen(true)}
-          aria-label="Открыть чат"
+          aria-label="Open chat"
         >
-          Чат
+          Chat
         </Button>
       )}
     </div>

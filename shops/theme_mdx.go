@@ -530,7 +530,7 @@ func (s *Service) AddThemePage(ctx context.Context, name string, params *AddThem
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get added page")
 	}
-	_, _ = events.ThemePageUpdatedTopic.Publish(ctx, &events.ThemePageUpdated{ThemeName: name, Route: params.Route})
+	s.publishThemePageUpdated(ctx, themeID, params.Route, p.MdxBody)
 	return &p, nil
 }
 
@@ -578,7 +578,7 @@ func (s *Service) UpdateThemePage(ctx context.Context, name string, params *Upda
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to upsert theme page")
 	}
-	_, _ = events.ThemePageUpdatedTopic.Publish(ctx, &events.ThemePageUpdated{ThemeName: name, Route: params.Route})
+	s.publishThemePageUpdated(ctx, themeID, params.Route, p.MdxBody)
 	return &p, nil
 }
 
@@ -615,7 +615,7 @@ func (s *Service) AddThemeComponent(ctx context.Context, name string, params *Ad
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get added component")
 	}
-	_, _ = events.ThemeComponentUpdatedTopic.Publish(ctx, &events.ThemeComponentUpdated{ThemeName: name, ComponentKey: params.ComponentKey})
+	s.publishThemeComponentUpdated(ctx, themeID, params.ComponentKey, c.MdxBody)
 	return &c, nil
 }
 
@@ -651,7 +651,7 @@ func (s *Service) UpdateThemeComponent(ctx context.Context, name string, params 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get component")
 	}
-	_, _ = events.ThemeComponentUpdatedTopic.Publish(ctx, &events.ThemeComponentUpdated{ThemeName: name, ComponentKey: params.ComponentKey})
+	s.publishThemeComponentUpdated(ctx, themeID, params.ComponentKey, c.MdxBody)
 	return &c, nil
 }
 
@@ -670,6 +670,46 @@ func (s *Service) themeIDByName(ctx context.Context, name string) (string, error
 		return "", errs.WrapCode(err, errs.Internal, "failed to get theme")
 	}
 	return id, nil
+}
+
+func (s *Service) publishThemePageUpdated(ctx context.Context, themeID, route, snippet string) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM shops WHERE theme_id = $1`, themeID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var shopID string
+		if err := rows.Scan(&shopID); err != nil {
+			return
+		}
+		_, _ = events.ThemePageUpdatedTopic.Publish(ctx, &events.ThemePageUpdated{
+			ShopID:  shopID,
+			ThemeID: themeID,
+			Route:   route,
+			Snippet: snippet,
+		})
+	}
+}
+
+func (s *Service) publishThemeComponentUpdated(ctx context.Context, themeID, componentKey, snippet string) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM shops WHERE theme_id = $1`, themeID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var shopID string
+		if err := rows.Scan(&shopID); err != nil {
+			return
+		}
+		_, _ = events.ThemeComponentUpdatedTopic.Publish(ctx, &events.ThemeComponentUpdated{
+			ShopID:       shopID,
+			ThemeID:      themeID,
+			ComponentKey: componentKey,
+			Snippet:      snippet,
+		})
+	}
 }
 
 // GetShopIDsByThemeIDParams is the input for GetShopIDsByThemeID.

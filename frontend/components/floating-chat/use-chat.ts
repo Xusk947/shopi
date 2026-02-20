@@ -2,8 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { getChatWsUrl } from '@/lib/chat-ws'
-import type { IncomingEvent, ChatTurn } from '@/lib/chat-ws'
+import {
+  getChatWsUrl,
+  sendEnvelope,
+  parseServerEnvelope,
+  WS_EVENT,
+  WS_SERVER_EVENT,
+} from '@/lib/chat-ws'
+import type {
+  ChatListItem,
+  HistoryMessage,
+  SendMessagePayload,
+  TextChunkPayload,
+  ToolStartPayload,
+  ToolResultPayload,
+  ErrorPayload,
+} from '@/lib/chat-ws'
 import Client, { Local } from '@/lib/client'
 import {
   loadChats,
@@ -21,16 +35,26 @@ function getTokenFromCookie(): string {
   return m ? decodeURIComponent(m[1].trim()) : ''
 }
 
-/** Derive page context from pathname for AI (e.g. product page → product_id). */
-function getPageContext (pathname: string): { pageType: string; pageProductId?: string } {
-  if (!pathname) return { pageType: '' }
-  const productMatch = pathname.match(/\/dashboard\/[^/]+\/products\/([^/]+)/)
-  if (productMatch) return { pageType: 'product', pageProductId: productMatch[1] }
-  if (/\/dashboard\/[^/]+\/products\/?$/.test(pathname)) return { pageType: 'products' }
-  return { pageType: '' }
+function chatListItemToStored(item: ChatListItem): StoredChat {
+  return {
+    id: item.id,
+    sessionId: item.id,
+    title: item.title,
+    messages: [],
+    updatedAt: new Date(item.updated_at).getTime(),
+  }
 }
 
-export function useChat(shopId: string, pathname?: string) {
+function historyMessageToChatMessage(m: HistoryMessage): ChatMessage {
+  return {
+    id: m.id,
+    role: m.role as 'user' | 'assistant',
+    content: m.content,
+    createdAt: new Date(m.created_at).getTime(),
+  }
+}
+
+export function useChat(shopId: string) {
   const [open, setOpen] = useState(false)
   const [chats, setChats] = useState<StoredChat[]>(() => loadChats(shopId))
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -38,130 +62,192 @@ export function useChat(shopId: string, pathname?: string) {
   const [pendingImageIds, setPendingImageIds] = useState<string[]>([])
   const [uploadingImages, setUploadingImages] = useState(false)
   const [streaming, setStreaming] = useState(false)
+  const [thinking, setThinking] = useState(false)
   const [streamingContent, setStreamingContent] = useState('')
-  const [streamingToolCalls, setStreamingToolCalls] = useState<Array<{ name: string; input?: string; result?: string }>>([])
+  const [streamingToolCalls, setStreamingToolCalls] = useState<
+    Array<{ name: string; input?: string; result?: string }>
+  >([])
+  const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null)
+  const [pageContext, setPageContext] = useState<SendMessagePayload['page_context']>()
+  const pendingHistoryChatIdRef = useRef<string | null>(null)
 
   const wsRef = useRef<WebSocket | null>(null)
   const streamMsgIdRef = useRef<string | null>(null)
   const toolCallsRef = useRef<ToolCall[]>([])
+  const thinkingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  // Keep a stable ref to chats for effects that shouldn't re-run on every chat change
   const chatsRef = useRef(chats)
-  useEffect(() => { chatsRef.current = chats }, [chats])
+  useEffect(() => {
+    chatsRef.current = chats
+  }, [chats])
 
-  const activeChat = activeId ? (chats.find(c => c.id === activeId) ?? null) : null
-
+  const activeChat = activeId ? chats.find((c) => c.id === activeId) ?? null : null
   const prevOpenRef = useRef(false)
 
-  // Reload chats when shop context changes
   useEffect(() => {
-    setChats(loadChats(shopId))
-    setActiveId(null)
+    const stored = loadChats(shopId)
+    queueMicrotask(() => {
+      setChats(stored)
+      setActiveId(null)
+    })
   }, [shopId])
 
-  // When panel opens, re-read chats from localStorage so old chats are shown
   useEffect(() => {
     if (open) {
       const stored = loadChats(shopId)
-      setChats(stored)
       chatsRef.current = stored
+      queueMicrotask(() => setChats(stored))
     }
   }, [open, shopId])
 
-  // Auto-select most recent chat only when panel first opens (not when user clicks "new chat")
   useEffect(() => {
-    const justOpened = open && !prevOpenRef.current
     prevOpenRef.current = open
-    if (!justOpened || activeId != null) return
-    const latest = chatsRef.current
-    if (latest.length > 0) {
-      setActiveId(latest[0].id)
-    }
-  }, [open, activeId])
+    // By default no chat is selected — the new chat state is shown
+  }, [open])
 
-  // Scroll messages to bottom on new content
   useEffect(() => {
     const el = scrollContainerRef.current
     if (!el) return
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [activeChat?.messages?.length, streamingContent])
 
-  const persistChats = useCallback((next: StoredChat[]) => {
-    setChats(next)
-    saveChatsToStorage(shopId, next)
-  }, [shopId])
+  const persistChats = useCallback(
+    (next: StoredChat[]) => {
+      setChats(next)
+      saveChatsToStorage(shopId, next)
+    },
+    [shopId]
+  )
 
-  const ensureWs = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return wsRef.current
-    const sessionId = activeChat?.sessionId ?? ''
-    const url = getChatWsUrl({ shopId: shopId || undefined, sessionId: sessionId || undefined })
-    const ws = new WebSocket(url)
-    wsRef.current = ws
-    return ws
-  }, [shopId, activeChat?.sessionId])
-
-  // Reconnect WebSocket when switching chats
+  // Single WebSocket when panel is open; connect and request chat list
   useEffect(() => {
-    if (!open || !activeId) return
-    const chat = chats.find(c => c.id === activeId)
-    if (!chat?.sessionId) return
-    const url = getChatWsUrl({ shopId: shopId || undefined, sessionId: chat.sessionId })
+    if (!open || !shopId) return
+    const url = getChatWsUrl()
     const ws = new WebSocket(url)
     wsRef.current = ws
+
+    ws.onopen = () => {
+      sendEnvelope(ws, WS_EVENT.LIST_CHATS, { shop_id: shopId })
+    }
+
+    ws.onclose = () => {
+      wsRef.current = null
+    }
+
     return () => {
+      if (thinkingTimeoutRef.current) {
+        clearTimeout(thinkingTimeoutRef.current)
+        thinkingTimeoutRef.current = null
+      }
       ws.close()
       wsRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, activeId, shopId])
+  }, [open, shopId])
 
-  const uploadChatImages = useCallback(async (files: File[]): Promise<string[]> => {
-    if (!shopId || files.length === 0) return []
-    const token = getTokenFromCookie()
-    if (!token) return []
-    const client = new Client(Local, { auth: token })
-    const ids: string[] = []
-    const maxTotal = MAX_CHAT_IMAGES - pendingImageIds.length
-    const toUpload = files.slice(0, Math.min(maxTotal, 10))
-    setUploadingImages(true)
-    for (const file of toUpload) {
-      if (!file.type.startsWith('image/')) continue
-      try {
-        const { upload_url: uploadUrl, session_id: sessionId } = await client.media.CreateUploadURL({
-          shop_id: shopId,
-          filename: file.name,
-          mime_type: file.type,
-          file_size: file.size,
-        })
-        const putRes = await fetch(uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } })
-        if (!putRes.ok) continue
-        const { media } = await client.media.CompleteUpload({
-          session_id: sessionId,
-          original_filename: file.name,
-          alt_text: file.name,
-        })
-        if (media?.id) ids.push(media.id)
-      } catch {
-        // skip failed uploads
+  // When chat list arrives, replace state with server data
+  const handleChatList = useCallback(
+    (items: ChatListItem[]) => {
+      const next = items.map(chatListItemToStored)
+      setChats(next)
+      saveChatsToStorage(shopId, next)
+    },
+    [shopId]
+  )
+
+  // When user selects a chat, request history
+  useEffect(() => {
+    if (!open || !activeId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN)
+      return
+    const chat = chats.find((c) => c.id === activeId)
+    if (chat?.messages && chat.messages.length > 0) return // already loaded
+    pendingHistoryChatIdRef.current = activeId
+    sendEnvelope(wsRef.current, WS_EVENT.LOAD_CHAT, { chat_id: activeId })
+    queueMicrotask(() => setLoadingHistoryId(activeId))
+  }, [open, activeId, chats])
+
+  const handleHistory = useCallback(
+    (chatId: string, messages: HistoryMessage[]) => {
+      setLoadingHistoryId((id) => (id === chatId ? null : id))
+      pendingHistoryChatIdRef.current = null
+      const msgs = messages.map(historyMessageToChatMessage)
+      setChats((prev) =>
+        prev.map((c) => (c.id === chatId ? { ...c, messages: msgs } : c))
+      )
+      saveChatsToStorage(
+        shopId,
+        chatsRef.current.map((c) =>
+          c.id === chatId ? { ...c, messages: msgs } : c
+        )
+      )
+    },
+    [shopId]
+  )
+
+  const uploadChatImages = useCallback(
+    async (files: File[]): Promise<string[]> => {
+      if (!shopId || files.length === 0) return []
+      const token = getTokenFromCookie()
+      if (!token) return []
+      const client = new Client(Local, { auth: token })
+      const ids: string[] = []
+      const maxTotal = MAX_CHAT_IMAGES - pendingImageIds.length
+      const toUpload = files.slice(0, Math.min(maxTotal, 10))
+      setUploadingImages(true)
+      for (const file of toUpload) {
+        if (!file.type.startsWith('image/')) continue
+        try {
+          const { upload_url: uploadUrl, session_id: sessionId } =
+            await client.media.CreateUploadURL({
+              shop_id: shopId,
+              filename: file.name,
+              mime_type: file.type,
+              file_size: file.size,
+            })
+          const putRes = await fetch(uploadUrl, {
+            method: 'PUT',
+            body: file,
+            headers: { 'Content-Type': file.type },
+          })
+          if (!putRes.ok) continue
+          const { media } = await client.media.CompleteUpload({
+            session_id: sessionId,
+            original_filename: file.name,
+            alt_text: file.name,
+          })
+          if (media?.id) ids.push(media.id)
+        } catch {
+          // skip
+        }
       }
-    }
-    setUploadingImages(false)
-    return ids
-  }, [shopId, pendingImageIds.length])
+      setUploadingImages(false)
+      return ids
+    },
+    [shopId, pendingImageIds.length]
+  )
 
-  const addImagesToChat = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? [])
-    e.target.value = ''
-    if (files.length === 0) return
-    uploadChatImages(files).then(ids => {
-      setPendingImageIds(prev => prev.concat(ids).slice(0, MAX_CHAT_IMAGES))
-    })
-  }, [uploadChatImages])
+  const addImagesToChat = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files ?? [])
+      e.target.value = ''
+      if (files.length === 0) return
+      uploadChatImages(files).then((ids) => {
+        setPendingImageIds((prev) => prev.concat(ids).slice(0, MAX_CHAT_IMAGES))
+      })
+    },
+    [uploadChatImages]
+  )
 
   const removePendingImage = useCallback((mediaId: string) => {
-    setPendingImageIds(prev => prev.filter(id => id !== mediaId))
+    setPendingImageIds((prev) => prev.filter((id) => id !== mediaId))
+  }, [])
+
+  useEffect(() => {
+    const onContextUpdate = (e: CustomEvent<SendMessagePayload['page_context']>) => {
+      setPageContext(e.detail)
+    }
+    window.addEventListener('chat-context-update', onContextUpdate as EventListener)
+    return () => window.removeEventListener('chat-context-update', onContextUpdate as EventListener)
   }, [])
 
   const sendMessage = useCallback(() => {
@@ -169,24 +255,42 @@ export function useChat(shopId: string, pathname?: string) {
     const hasImages = pendingImageIds.length > 0
     if ((!text && !hasImages) || streaming) return
 
-    let chat: StoredChat
-    let isNew = false
-    if (activeId) {
-      const existing = chats.find(c => c.id === activeId)
-      if (existing) {
-        // Spread messages array to avoid mutating stored state
-        chat = { ...existing, messages: [...existing.messages] }
-      } else {
-        isNew = true
-        chat = { id: generateId(), sessionId: generateId(), title: text ? truncateTitle(text) : 'Изображения', messages: [], updatedAt: Date.now() }
-      }
-    } else {
-      isNew = true
-      chat = { id: generateId(), sessionId: generateId(), title: text ? truncateTitle(text) : 'Изображения', messages: [], updatedAt: Date.now() }
-    }
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
 
     const imageIdsToSend = [...pendingImageIds]
     setPendingImageIds([])
+
+    let chatIdForRequest: string
+    let isNew = !activeId
+    let optimisticChat: StoredChat
+
+    if (activeId) {
+      const existing = chats.find((c) => c.id === activeId)
+      if (existing) {
+        optimisticChat = { ...existing, messages: [...existing.messages] }
+        chatIdForRequest = activeId
+      } else {
+        isNew = true
+        optimisticChat = {
+          id: generateId(),
+          sessionId: generateId(),
+          title: text ? truncateTitle(text) : 'Images',
+          messages: [],
+          updatedAt: Date.now(),
+        }
+        chatIdForRequest = 'new'
+      }
+    } else {
+      optimisticChat = {
+        id: generateId(),
+        sessionId: generateId(),
+        title: text ? truncateTitle(text) : 'Images',
+        messages: [],
+        updatedAt: Date.now(),
+      }
+      chatIdForRequest = 'new'
+    }
 
     const userMsg: ChatMessage = {
       id: generateId(),
@@ -195,78 +299,100 @@ export function useChat(shopId: string, pathname?: string) {
       imageIds: imageIdsToSend.length > 0 ? imageIdsToSend : undefined,
       createdAt: Date.now(),
     }
-    chat.messages.push(userMsg)
-    chat.updatedAt = Date.now()
+    optimisticChat.messages.push(userMsg)
+    optimisticChat.updatedAt = Date.now()
 
     if (isNew) {
-      persistChats([chat, ...chats])
-      setActiveId(chat.id)
+      persistChats([optimisticChat, ...chats])
+      setActiveId(optimisticChat.id)
     } else {
-      persistChats(chats.map(c => c.id === chat.id ? chat : c))
+      persistChats(
+        chats.map((c) => (c.id === optimisticChat.id ? optimisticChat : c))
+      )
     }
 
     setInput('')
     setStreaming(true)
+    if (typeof window !== 'undefined' && shopId) {
+      window.dispatchEvent(new CustomEvent('chat-stream-start', { detail: { shopId } }))
+    }
     setStreamingContent('')
     toolCallsRef.current = []
     setStreamingToolCalls([])
+    streamMsgIdRef.current = generateId()
+    const chatIdForResponse = optimisticChat.id
+    const streamingForChatIdRef = { current: chatIdForResponse }
 
-    const ws = ensureWs()
-    const history: ChatTurn[] = chat.messages
-      .slice(0, -1)
-      .map(m => ({ role: m.role, content: m.content }))
-
-    const pageCtx = getPageContext(pathname ?? '')
-    const handleOpen = () => {
-      ws.send(JSON.stringify({
-        message: text,
-        image_ids: imageIdsToSend.length > 0 ? imageIdsToSend : undefined,
-        shop_id: shopId || undefined,
-        session_id: chat.sessionId,
-        provider: 'gemini',
-        history: history.length > 0 ? history : undefined,
-        page_type: pageCtx.pageType || undefined,
-        page_product_id: pageCtx.pageProductId || undefined,
-      }))
+    const payload: SendMessagePayload = {
+      chat_id: chatIdForRequest,
+      content: text || '',
+      image_ids: imageIdsToSend.length > 0 ? imageIdsToSend : undefined,
+      page_context: pageContext,
     }
-
-    if (ws.readyState === WebSocket.OPEN) {
-      handleOpen()
-    } else {
-      ws.addEventListener('open', handleOpen, { once: true })
-    }
+    if (shopId) payload.shop_id = shopId
+    sendEnvelope(ws, WS_EVENT.SEND_MESSAGE, payload)
 
     const fullChunks: string[] = []
-    const chatIdForResponse = chat.id
 
     const onMessage = (e: MessageEvent) => {
-      try {
-        const data = JSON.parse(e.data) as IncomingEvent
+      const env = parseServerEnvelope(e.data as string)
+      if (!env) return
 
-        if (data.type === 'session' && data.payload?.session_id) {
-          setChats(prev => {
-            const next = prev.map(c =>
-              c.id === chatIdForResponse ? { ...c, sessionId: data.payload!.session_id as string } : c
-            )
-            saveChatsToStorage(shopId, next)
-            return next
-          })
+      switch (env.event) {
+        case WS_SERVER_EVENT.CHAT_CREATED: {
+          const p = env.payload as { id?: string; shop_id?: string; title?: string }
+          const serverId = p?.id
+          if (serverId) {
+            streamingForChatIdRef.current = serverId
+            setChats((prev) => {
+              const next = prev.map((c) =>
+                c.id === chatIdForResponse
+                  ? {
+                      ...c,
+                      id: serverId,
+                      sessionId: serverId,
+                      title: p.title ?? c.title,
+                    }
+                  : c
+              )
+              saveChatsToStorage(shopId, next)
+              return next
+            })
+            setActiveId(serverId)
+          }
+          break
         }
 
-        if (data.type === 'text_chunk' && data.message) {
-          fullChunks.push(data.message)
-          setStreamingContent(fullChunks.join(''))
+        case WS_SERVER_EVENT.TEXT_CHUNK: {
+          const p = env.payload as TextChunkPayload
+          const t = p?.text ?? ''
+          if (t) {
+            setThinking(false)
+            if (thinkingTimeoutRef.current) {
+              clearTimeout(thinkingTimeoutRef.current)
+              thinkingTimeoutRef.current = null
+            }
+            fullChunks.push(t)
+            setStreamingContent(fullChunks.join(''))
+          }
+          break
         }
 
-        if (data.type === 'tool_start') {
-          const name = (data.message ?? data.payload?.tool ?? '').toString()
-          const input = typeof data.payload?.input === 'string' ? data.payload.input : undefined
-          toolCallsRef.current = [...toolCallsRef.current, { name, input }]
+        case WS_SERVER_EVENT.TOOL_START: {
+          const p = env.payload as ToolStartPayload
+          const name = p?.tool_name ?? ''
+          const inputVal = p?.input
+          toolCallsRef.current = [
+            ...toolCallsRef.current,
+            { name, input: inputVal },
+          ]
           setStreamingToolCalls([...toolCallsRef.current])
+          break
         }
 
-        if (data.type === 'tool_result') {
-          const result = (data.message ?? data.payload?.result ?? '').toString()
+        case WS_SERVER_EVENT.TOOL_RESULT: {
+          const p = env.payload as ToolResultPayload
+          const result = p?.output ?? ''
           if (toolCallsRef.current.length) {
             toolCallsRef.current[toolCallsRef.current.length - 1] = {
               ...toolCallsRef.current[toolCallsRef.current.length - 1],
@@ -274,23 +400,24 @@ export function useChat(shopId: string, pathname?: string) {
             }
             setStreamingToolCalls([...toolCallsRef.current])
           }
+          break
         }
 
-        if (data.type === 'entity_updated' && data.payload?.entity && data.payload?.id) {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('chat-entity-updated', {
-              detail: { entity: data.payload.entity as string, id: data.payload.id as string },
-            }))
+        case WS_SERVER_EVENT.DONE: {
+          if (thinkingTimeoutRef.current) {
+            clearTimeout(thinkingTimeoutRef.current)
+            thinkingTimeoutRef.current = null
           }
-        }
-
-        if (data.type === 'response') {
           ws.removeEventListener('message', onMessage)
           setStreaming(false)
-          const full = (data.message ?? fullChunks.join('')).trim()
-          const savedToolCalls = toolCallsRef.current.length ? [...toolCallsRef.current] : undefined
+          setThinking(false)
+          const full = fullChunks.join('').trim()
+          const savedToolCalls =
+            toolCallsRef.current.length ? [...toolCallsRef.current] : undefined
           toolCallsRef.current = []
           setStreamingToolCalls([])
+
+          const targetChatId = streamingForChatIdRef.current ?? chatIdForResponse
           if (full || savedToolCalls?.length) {
             const assistantMsg: ChatMessage = {
               id: streamMsgIdRef.current ?? generateId(),
@@ -299,28 +426,42 @@ export function useChat(shopId: string, pathname?: string) {
               toolCalls: savedToolCalls,
               createdAt: Date.now(),
             }
-            setChats(prev => {
-              const updated = prev.map(c => {
-                if (c.id !== chatIdForResponse) return c
+            setChats((prev) => {
+              const updated = prev.map((c) => {
+                if (c.id !== targetChatId) return c
                 const msgs = [...c.messages, assistantMsg]
                 let title = c.title
                 if (c.messages.length === 1 && c.messages[0].role === 'user') {
                   const firstLine = full.split('\n')[0]?.trim()
-                  if (firstLine && firstLine.length <= MAX_TITLE_LEN) title = firstLine
-                  else if (firstLine) title = firstLine.slice(0, MAX_TITLE_LEN) + '…'
+                  if (firstLine && firstLine.length <= MAX_TITLE_LEN)
+                    title = firstLine
+                  else if (firstLine)
+                    title = firstLine.slice(0, MAX_TITLE_LEN) + '…'
                 }
                 return { ...c, messages: msgs, title, updatedAt: Date.now() }
               })
               saveChatsToStorage(shopId, updated)
               return updated
             })
-          } else {
-            setStreamingToolCalls([])
           }
           setStreamingContent('')
+          // Notify pages (e.g. /products) to refresh list after creation via chat
+          if (typeof window !== 'undefined' && shopId) {
+            window.dispatchEvent(
+              new CustomEvent('chat-stream-done', { detail: { shopId } })
+            )
+          }
+          break
         }
 
-        if (data.type === 'error') {
+        case WS_SERVER_EVENT.ERROR: {
+          const p = env.payload as ErrorPayload
+          const errText = p?.message ?? 'Unknown error'
+          if (thinkingTimeoutRef.current) {
+            clearTimeout(thinkingTimeoutRef.current)
+            thinkingTimeoutRef.current = null
+          }
+          setThinking(false)
           ws.removeEventListener('message', onMessage)
           setStreaming(false)
           toolCallsRef.current = []
@@ -328,42 +469,104 @@ export function useChat(shopId: string, pathname?: string) {
           const errMsg: ChatMessage = {
             id: generateId(),
             role: 'assistant',
-            content: `Ошибка: ${data.message ?? 'Unknown'}`,
+            content: `Error: ${errText}`,
             createdAt: Date.now(),
           }
-          setChats(prev => {
-            const updated = prev.map(c =>
-              c.id === chatIdForResponse
-                ? { ...c, messages: [...c.messages, errMsg], updatedAt: Date.now() }
+          const targetChatId = streamingForChatIdRef.current ?? chatIdForResponse
+          setChats((prev) => {
+            const updated = prev.map((c) =>
+              c.id === targetChatId
+                ? {
+                    ...c,
+                    messages: [...c.messages, errMsg],
+                    updatedAt: Date.now(),
+                  }
                 : c
             )
             saveChatsToStorage(shopId, updated)
             return updated
           })
           setStreamingContent('')
+          if (typeof window !== 'undefined' && shopId) {
+            window.dispatchEvent(new CustomEvent('chat-stream-done', { detail: { shopId } }))
+          }
+          break
         }
-      } catch {}
+
+        default:
+          break
+      }
     }
 
-    streamMsgIdRef.current = generateId()
     ws.addEventListener('message', onMessage)
-  }, [input, streaming, activeId, chats, shopId, pendingImageIds, pathname, persistChats, ensureWs])
+  }, [
+    input,
+    streaming,
+    activeId,
+    chats,
+    shopId,
+    pendingImageIds,
+    persistChats,
+    pageContext,
+  ])
 
   const switchChat = useCallback((id: string | null) => {
+    if (thinkingTimeoutRef.current) {
+      clearTimeout(thinkingTimeoutRef.current)
+      thinkingTimeoutRef.current = null
+    }
     setActiveId(id)
     setStreamingContent('')
     setStreaming(false)
+    setThinking(false)
     toolCallsRef.current = []
     setStreamingToolCalls([])
   }, [])
 
   const newChat = useCallback(() => {
+    if (thinkingTimeoutRef.current) {
+      clearTimeout(thinkingTimeoutRef.current)
+      thinkingTimeoutRef.current = null
+    }
     setActiveId(null)
     setInput('')
     setPendingImageIds([])
     setStreamingContent('')
     setStreaming(false)
+    setThinking(false)
   }, [])
+
+  // Handle incoming WS messages (chat_list, history, stream events)
+  useEffect(() => {
+    const ws = wsRef.current
+    if (!ws || !open) return
+
+    const onMessage = (e: MessageEvent) => {
+      const env = parseServerEnvelope(e.data as string)
+      if (!env) return
+
+      switch (env.event) {
+        case WS_SERVER_EVENT.CHAT_LIST: {
+          const p = env.payload as { chats?: ChatListItem[] }
+          const list = p?.chats ?? []
+          handleChatList(list)
+          break
+        }
+        case WS_SERVER_EVENT.HISTORY: {
+          const p = env.payload as { messages?: HistoryMessage[] }
+          const messages = p?.messages ?? []
+          const chatId = pendingHistoryChatIdRef.current
+          if (chatId) handleHistory(chatId, messages)
+          break
+        }
+        default:
+          break
+      }
+    }
+
+    ws.addEventListener('message', onMessage)
+    return () => ws.removeEventListener('message', onMessage)
+  }, [open, loadingHistoryId, handleChatList, handleHistory])
 
   return {
     open,
@@ -376,8 +579,10 @@ export function useChat(shopId: string, pathname?: string) {
     pendingImageIds,
     uploadingImages,
     streaming,
+    thinking,
     streamingContent,
     streamingToolCalls,
+    loadingHistoryId,
     scrollContainerRef,
     fileInputRef,
     sendMessage,
@@ -385,5 +590,6 @@ export function useChat(shopId: string, pathname?: string) {
     switchChat,
     addImagesToChat,
     removePendingImage,
+    pageContext,
   }
 }

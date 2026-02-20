@@ -35,6 +35,10 @@ export function ThemeEditorLayout ({
 }: ThemeEditorLayoutProps) {
   const router = useRouter()
 
+  const handleReload = useCallback(() => {
+    setPreviewKey(k => k + 1)
+  }, [])
+
   // When the AI updates theme via chat, refresh so we show AI changes and avoid overwriting them
   useEffect(() => {
     const onEntityUpdated = (e: CustomEvent<{ entity: string; id: string }>) => {
@@ -71,6 +75,40 @@ export function ThemeEditorLayout ({
   const [mdxModal, setMdxModal] = useState<MdxModalState>({ open: false, title: '', payload: null })
   // Local overrides for MDX bodies so that after saving the modal shows fresh content
   const [mdxOverrides, setMdxOverrides] = useState<Record<string, string>>({})
+  const [aiStreaming, setAiStreaming] = useState(false)
+
+  useEffect(() => {
+    const detail = {
+      type: 'theme_editor',
+      route: selection?.type === 'page' ? selection.route : undefined
+    }
+    window.dispatchEvent(new CustomEvent('chat-context-update', { detail }))
+  }, [selection])
+
+  useEffect(() => {
+    return () => {
+      window.dispatchEvent(new CustomEvent('chat-context-update', { detail: undefined }))
+    }
+  }, [])
+
+  useEffect(() => {
+    const onStreamStart = () => setAiStreaming(true)
+    const onStreamDone = (e: Event) => {
+      setAiStreaming(false)
+      const detail = (e as CustomEvent<{ shopId?: string }>).detail
+      if (detail?.shopId === shopId) {
+        toast.success('Theme updated by AI')
+        handleReload() // Force iframe refresh
+        router.refresh() // Refresh data
+      }
+    }
+    window.addEventListener('chat-stream-start', onStreamStart)
+    window.addEventListener('chat-stream-done', onStreamDone)
+    return () => {
+      window.removeEventListener('chat-stream-start', onStreamStart)
+      window.removeEventListener('chat-stream-done', onStreamDone)
+    }
+  }, [shopId, handleReload, router])
 
   const selectedPage = useMemo(() => {
     if (selection?.type !== 'page') return null
@@ -115,10 +153,6 @@ export function ThemeEditorLayout ({
   const handlePreviewSelect = useCallback((key: string) => {
     setHoverKey(null)
     setSelection({ type: 'component', componentKey: key })
-  }, [])
-
-  const handleReload = useCallback(() => {
-    setPreviewKey(k => k + 1)
   }, [])
 
   /** Called after color/MDX save — updates local override so inspector shows fresh body */
@@ -242,6 +276,7 @@ export function ThemeEditorLayout ({
               onPreviewRefresh={handleReload}
               onMdxBodyChange={handleMdxBodyChange}
               onLivePreview={handleLivePreview}
+              disableAutoSave={aiStreaming}
             />
           </Panel>
         </PanelGroup>

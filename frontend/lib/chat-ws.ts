@@ -1,55 +1,135 @@
 /**
- * WebSocket chat API (orchestrator).
+ * Chat WebSocket client for chatbot service.
  *
- * Encore gen client exposes /ai/chat/ws as GET → Promise<Response> (fetch), not a real WebSocket.
- * For streaming we use native WebSocket; this module builds the WS URL from the same base as the API.
- * Base URL: NEXT_PUBLIC_API_URL or http://localhost:4000 (must match Client target, e.g. Local in client.ts).
+ * Connects to GET /chatbot/ws. Auth via cookie (encore_token) or same-origin.
+ * All messages are envelopes: { event: string, payload: unknown }.
  *
- * Raw endpoint: GET /ai/chat/ws?shop_id=&session_id=
- * Client sends: { message, shop_id?, session_id?, provider?, model?, history? }
- * Server sends: session | text_chunk | response | tool_start | tool_result | error
+ * Client → server: list_chats, load_chat, send_message, ping
+ * Server → client: chat_list, chat_created, history, text_chunk, done, tool_start, tool_result, error
  */
 
-import { Local } from "./client"
-
-function getApiBase (): string {
-  return typeof window !== 'undefined'
-    ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000')
-    : 'http://localhost:4000'
+export function getApiBase(): string {
+  if (typeof window === 'undefined') return 'http://localhost:4000'
+  return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 }
 
-function getWsBase (): string {
+function getWsBase(): string {
   return getApiBase().replace(/^http/, 'ws')
 }
 
-export function getChatImageUrl (mediaId: string): string {
+/** WebSocket URL for chatbot. No query params; auth via cookie (same-origin). */
+export function getChatWsUrl(): string {
+  return `${getWsBase()}/chatbot/ws`
+}
+
+export function getChatImageUrl(mediaId: string): string {
   return `${getApiBase()}/cdn/${mediaId}`
 }
 
-export function getChatWsUrl (params: { shopId?: string, sessionId?: string }): string {
-  const u = new URL('/ai/chat/ws', getWsBase())
-  if (params.shopId) u.searchParams.set('shop_id', params.shopId)
-  if (params.sessionId) u.searchParams.set('session_id', params.sessionId)
-  return u.toString()
+/** CDN URL with size/fit params — backend serves resized image (smaller file). */
+export function getCdnImageUrl(
+  mediaId: string,
+  options?: { w?: number; h?: number; fit?: 'cover' | 'contain' | 'fill' }
+): string {
+  const base = `${getApiBase()}/cdn/${mediaId}`
+  if (!options?.w && !options?.h) return base
+  const params = new URLSearchParams()
+  if (options.w) params.set('w', String(options.w))
+  if (options.h) params.set('h', String(options.h))
+  if (options.fit) params.set('fit', options.fit)
+  return `${base}?${params.toString()}`
 }
 
-export type ChatTurn = { role: 'user' | 'assistant'; content: string }
+// —— Client → Server events & payloads ———
 
-export type OutgoingEvent = {
-  message: string
-  image_ids?: string[]
+export const WS_EVENT = {
+  LIST_CHATS: 'list_chats',
+  CREATE_CHAT: 'create_chat',
+  LOAD_CHAT: 'load_chat',
+  SEND_MESSAGE: 'send_message',
+  PING: 'ping',
+} as const
+
+export type ListChatsPayload = { shop_id: string }
+export type CreateChatPayload = { shop_id: string; title?: string }
+export type LoadChatPayload = { chat_id: string }
+export type SendMessagePayload = {
+  chat_id: string
+  content: string
   shop_id?: string
-  session_id?: string
-  provider?: string
-  model?: string
-  history?: ChatTurn[]
-  page_type?: string
-  page_product_id?: string
+  image_ids?: string[]
+  page_context?: {
+    type: 'theme_editor' | 'product_editor'
+    route?: string // for theme editor
+    product_id?: string // for product editor
+  }
 }
 
-export type IncomingEvent = {
-  type: 'session' | 'text_chunk' | 'response' | 'tool_start' | 'tool_result' | 'entity_updated' | 'error'
-  message?: string
-  success?: boolean
-  payload?: { session_id?: string; shop_id?: string; entity?: string; id?: string; [key: string]: unknown }
+export type ClientEnvelope =
+  | { event: 'list_chats'; payload: ListChatsPayload }
+  | { event: 'load_chat'; payload: LoadChatPayload }
+  | { event: 'send_message'; payload: SendMessagePayload }
+  | { event: 'ping'; payload?: unknown }
+
+// —— Server → Client events & payloads ———
+
+export const WS_SERVER_EVENT = {
+  CHAT_LIST: 'chat_list',
+  CHAT_CREATED: 'chat_created',
+  HISTORY: 'history',
+  TEXT_CHUNK: 'text_chunk',
+  DONE: 'done',
+  TOOL_START: 'tool_start',
+  TOOL_RESULT: 'tool_result',
+  ERROR: 'error',
+} as const
+
+export type ChatListItem = {
+  id: string
+  shop_id: string
+  title: string
+  updated_at: string
+}
+
+export type ChatListPayload = { chats: ChatListItem[] }
+export type ChatCreatedPayload = { id: string; shop_id: string; title: string }
+
+export type HistoryMessage = {
+  id: string
+  role: string
+  content: string
+  created_at: string
+}
+
+export type HistoryPayload = { messages: HistoryMessage[] }
+export type TextChunkPayload = { text: string }
+export type DonePayload = { tasks_completed?: number }
+export type ToolStartPayload = { tool_name: string; input?: string }
+export type ToolResultPayload = { tool_name: string; output?: string }
+export type ErrorPayload = { message: string }
+
+export type ServerEnvelope = {
+  event: string
+  payload: unknown
+}
+
+/** Parse incoming WebSocket message as server envelope. */
+export function parseServerEnvelope(data: string): ServerEnvelope | null {
+  try {
+    const raw = JSON.parse(data) as { event?: string; payload?: unknown }
+    if (typeof raw?.event !== 'string') return null
+    return { event: raw.event, payload: raw.payload ?? null }
+  } catch {
+    return null
+  }
+}
+
+/** Build and send client envelope. */
+export function sendEnvelope(
+  ws: WebSocket,
+  event: ClientEnvelope['event'],
+  payload: unknown
+): void {
+  if (ws.readyState !== WebSocket.OPEN) return
+  ws.send(JSON.stringify({ event, payload: payload ?? {} }))
 }

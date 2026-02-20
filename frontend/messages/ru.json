@@ -15,7 +15,24 @@
     "newProductTitle": "Новый товар",
     "productCreated": "Товар создан!",
     "createProductError": "Не удалось создать товар",
-    "noDescription": "Нет описания"
+    "noDescription": "Нет описания",
+    "deleteProduct": "Удалить товар",
+    "deleteConfirmTitle": "Удалить товар?",
+    "deleteConfirmDescription": "«{title}» будет удалён безвозвратно. Это действие нельзя отменить.",
+    "deleteCancel": "Отмена",
+    "productDeleted": "Товар удалён",
+    "deleteProductError": "Не удалось удалить товар"
+  },
+  "ShopSettings": {
+    "title": "Настройки магазина",
+    "nameLabel": "Название магазина",
+    "namePlaceholder": "Мой магазин",
+    "descriptionLabel": "Описание",
+    "descriptionPlaceholder": "Краткое описание вашего магазина...",
+    "saveButton": "Сохранить изменения",
+    "saving": "Сохранение…",
+    "saveSuccess": "Настройки сохранены",
+    "saveError": "Не удалось сохранить настройки"
   },
   "ProductEdit": {
     "backToShop": "Назад к магазину",

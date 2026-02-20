@@ -16,7 +16,7 @@ export const Local: BaseURL = "http://localhost:4000"
  * Environment returns a BaseURL for calling the cloud environment with the given name.
  */
 export function Environment(name: string): BaseURL {
-    return `https://${name}-p8u4q.encr.app`
+    return `https://${name}-shopi-encore-yki2.encr.app`
 }
 
 /**
@@ -29,11 +29,12 @@ export function PreviewEnv(pr: number | string): BaseURL {
 const BROWSER = typeof globalThis === "object" && ("window" in globalThis);
 
 /**
- * Client is an API client for the p8u4q Encore application.
+ * Client is an API client for the shopi-encore-yki2 Encore application.
  */
 export default class Client {
     public readonly ai: ai.ServiceClient
     public readonly auth: auth.ServiceClient
+    public readonly chatbot: chatbot.ServiceClient
     public readonly media: media.ServiceClient
     public readonly products: products.ServiceClient
     public readonly shops: shops.ServiceClient
@@ -70,6 +71,7 @@ export default class Client {
         const base = new BaseClient(this.target, this.options)
         this.ai = new ai.ServiceClient(base)
         this.auth = new auth.ServiceClient(base)
+        this.chatbot = new chatbot.ServiceClient(base)
         this.media = new media.ServiceClient(base)
         this.products = new products.ServiceClient(base)
         this.shops = new shops.ServiceClient(base)
@@ -114,28 +116,56 @@ export interface ClientOptions {
 }
 
 export namespace ai {
-    export interface AgentParams {
-        prompt: string
+    /**
+     * EmbedParams is the request for embedding text and/or images.
+     */
+    export interface EmbedParams {
         /**
-         * Optional, if already in a shop context
+         * Texts to embed (passage prefix applied by embedder).
          */
-        "shop_id": string
-
-        "image_ids": string[]
-        /**
-         * openai, gemini, kimi (default: openai)
-         */
-        provider: string
+        texts: string[]
 
         /**
-         * optional model override
+         * Base64-encoded images (optional data:image/...;base64, prefix).
          */
-        model: string
+        images: string[]
     }
 
-    export interface AgentResponse {
-        message: string
-        success: boolean
+    /**
+     * EmbedResponse returns 768-d vectors (same space for text and images).
+     */
+    export interface EmbedResponse {
+        embeddings: number[][]
+        dimension: number
+    }
+
+    /**
+     * RAGLimits is the number of hits per source (optional).
+     */
+    export interface RAGLimits {
+        theme: number
+        product: number
+        rule: number
+        knowledge: number
+    }
+
+    /**
+     * RAGRetrieveParams is the request for RAG retrieval.
+     */
+    export interface RAGRetrieveParams {
+        "shop_id": string
+        query: string
+        limits: RAGLimits
+    }
+
+    /**
+     * RAGRetrieveResponse returns similar chunks from theme, product, rule, and knowledge tables.
+     */
+    export interface RAGRetrieveResponse {
+        theme: core.ThemeChunkHit[]
+        product: core.ProductChunkHit[]
+        rule: core.RuleChunkHit[]
+        knowledge: core.KnowledgeChunkHit[]
     }
 
     export class ServiceClient {
@@ -143,26 +173,54 @@ export namespace ai {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
-            this.Agent = this.Agent.bind(this)
             this.ChatWS = this.ChatWS.bind(this)
+            this.Embed = this.Embed.bind(this)
+            this.RAGRetrieve = this.RAGRetrieve.bind(this)
+            this.StreamChat = this.StreamChat.bind(this)
+            this.StreamChatInternal = this.StreamChatInternal.bind(this)
         }
 
         /**
-         * Agent handles AI-driven shop management and creation.
-         */
-        public async Agent(params: AgentParams): Promise<AgentResponse> {
-            // Now make the actual call to the API
-            const resp = await this.baseClient.callTypedAPI("POST", `/ai/agent`, JSON.stringify(params))
-            return await resp.json() as AgentResponse
-        }
-
-        /**
-         * ChatWS handles WebSocket connections for the AI chat (RPC-style streaming: agent response is streamed as text_chunk events, not a single POST).
-         * Query params: shop_id, session_id. Optional: token (auth) for shop-scoped operations — dashboard sends cookie automatically on same-origin WS.
-         * Client sends JSON: { "message": "...", "shop_id": "...", "provider": "gemini" }. Replies: session, text_chunk, response, tool_start, tool_result, error.
+         * ChatWS — WebSocket для чата с ИИ. Общение через конверт: { "event": "...", "payload": { ... } }.
+         * 
+         * Клиент отправляет: event "chat", payload { "query": "...", "shop_id": "...", "history": [...] }.
+         * Сервер отвечает: event "text_chunk" (payload.text), затем "done" (payload.tasks_completed) или "error" (payload.message).
          */
         public async ChatWS(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/ai/chat/ws`, body, options)
+        }
+
+        /**
+         * Embed returns embeddings for the given texts and/or images via rust-embed-service.
+         */
+        public async Embed(params: EmbedParams): Promise<EmbedResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/ai/embed`, JSON.stringify(params))
+            return await resp.json() as EmbedResponse
+        }
+
+        /**
+         * RAGRetrieve embeds the query and returns similar chunks from the RAG database.
+         */
+        public async RAGRetrieve(params: RAGRetrieveParams): Promise<RAGRetrieveResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/ai/rag/retrieve`, JSON.stringify(params))
+            return await resp.json() as RAGRetrieveResponse
+        }
+
+        /**
+         * StreamChat — raw SSE endpoint для стриминга ответов ИИ.
+         */
+        public async StreamChat(method: string, body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/ai/chat/stream`, body, options)
+        }
+
+        /**
+         * StreamChatInternal — raw SSE endpoint для вызова из chatbot. POST с JSON телом, ответ SSE.
+         * Вызывается только chatbot-сервисом по внутреннему URL; в проде при необходимости защитить секретом или сетевым доступом.
+         */
+        public async StreamChatInternal(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/internal/chat/stream`, body, options)
         }
     }
 }
@@ -272,6 +330,25 @@ export namespace auth {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/auth/register`, JSON.stringify(params))
             return await resp.json() as AuthResponse
+        }
+    }
+}
+
+export namespace chatbot {
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.ChatWS = this.ChatWS.bind(this)
+        }
+
+        /**
+         * ChatWS — WebSocket для чата. Клиент уже аутентифицирован (cookie/header). Общение через конверты.
+         */
+        public async ChatWS(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/chatbot/ws`, body, options)
         }
     }
 }
@@ -452,7 +529,8 @@ export namespace media {
         }
 
         /**
-         * ServeImage serves an image directly with optional transformations (CDN-like endpoint).
+         * ServeImage streams an image from storage directly to the client.
+         * For transforms (?w=&h=&fit=) a redirect to the cached version is used.
          */
         public async ServeImage(method: "GET", mediaID: string, body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/cdn/${encodeURIComponent(mediaID)}`, body, options)
@@ -1278,6 +1356,45 @@ export namespace storefront {
     }
 }
 
+export namespace core {
+    /**
+     * KnowledgeChunkHit is one row from similarity search over knowledge_chunks.
+     */
+    export interface KnowledgeChunkHit {
+        id: string
+        kind: string
+        "source_ref": string
+        snippet: string
+        similarity: number
+    }
+
+    /**
+     * ProductChunkHit is one row from similarity search over product_chunks.
+     */
+    export interface ProductChunkHit {
+        snippet: string
+        "product_id": string
+    }
+
+    /**
+     * RuleChunkHit is one row from similarity search over rule_chunks.
+     */
+    export interface RuleChunkHit {
+        source: string
+        "section_title": string
+        snippet: string
+    }
+
+    /**
+     * ThemeChunkHit is one row from similarity search over theme_chunks.
+     */
+    export interface ThemeChunkHit {
+        snippet: string
+        "route_or_key": string
+        "source_type": string
+    }
+}
+
 
 
 function encodeQuery(parts: Record<string, string | string[]>): string {
@@ -1507,7 +1624,7 @@ class BaseClient {
         // Add User-Agent header if the script is running in the server
         // because browsers do not allow setting User-Agent headers to requests
         if (!BROWSER) {
-            this.headers["User-Agent"] = "p8u4q-Generated-TS-Client (Encore/v1.54.0)";
+            this.headers["User-Agent"] = "shopi-encore-yki2-Generated-TS-Client (Encore/v1.54.0)";
         }
 
         this.requestInit = options.requestInit ?? {};

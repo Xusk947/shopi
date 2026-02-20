@@ -15,7 +15,24 @@
     "newProductTitle": "New Product",
     "productCreated": "Product created!",
     "createProductError": "Failed to create product",
-    "noDescription": "No description"
+    "noDescription": "No description",
+    "deleteProduct": "Delete product",
+    "deleteConfirmTitle": "Delete product?",
+    "deleteConfirmDescription": "“{title}” will be permanently deleted. This cannot be undone.",
+    "deleteCancel": "Cancel",
+    "productDeleted": "Product deleted",
+    "deleteProductError": "Failed to delete product"
+  },
+  "ShopSettings": {
+    "title": "Shop settings",
+    "nameLabel": "Shop name",
+    "namePlaceholder": "My store",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Short description of your shop...",
+    "saveButton": "Save changes",
+    "saving": "Saving…",
+    "saveSuccess": "Settings saved",
+    "saveError": "Failed to save settings"
   },
   "ProductEdit": {
     "backToShop": "Back to Shop",

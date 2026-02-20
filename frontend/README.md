@@ -17,7 +17,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 3. **Переменные окружения** (опционально, в `.env.local` или в окружении):
    - `NEXT_PUBLIC_API_URL` — базовый URL API (например `http://localhost:4000`). От него строится URL WebSocket для чата (`ws://...`). Должен совпадать с тем, что использует `Client` (например `Local` в `client.ts`).
 
-4. **Плавающий чат** подключается к WebSocket `GET /ai/chat/ws`. Encore gen client не генерирует настоящий WebSocket для raw endpoint, поэтому используется свой модуль `lib/chat-ws.ts` (построение WS URL и типы событий). Метод `ai.ChatWS` в `client.ts` — это обычный GET (fetch), для стриминга он не подходит.
+4. **Плавающий чат** подключается к WebSocket `GET /chatbot/ws` (сервис `chatbot`). Модуль `lib/chat-ws.ts` строит WS URL и типы конвертов (client ↔ server). Общение идёт конвертами `{ event, payload }`: `list_chats`, `load_chat`, `send_message` → `chat_list`, `history`, `text_chunk`, `done`, `error`.
 
 5. **Запуск фронта:**
    ```bash

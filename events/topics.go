@@ -1,19 +1,23 @@
-// Package events declares Pub/Sub topics for cross-service indexing (theme pages, components, products).
-// Publishers: shops, products. Subscriber: ai (indexes for RAG). No service dependencies here.
+// Package events declares Pub/Sub topics for RAG indexing.
+// Publishers: shops, products. Subscriber: ai (embed + index only; no callbacks).
 package events
 
 import "encore.dev/pubsub"
 
-// ThemePageUpdated is published when a theme page is created or updated (shops → ai indexer).
+// ThemePageUpdated is published when a theme page is created or updated. AI embeds Snippet and indexes.
 type ThemePageUpdated struct {
-	ThemeName string `json:"theme_name"`
-	Route     string `json:"route"`
+	ShopID   string `json:"shop_id"`
+	ThemeID  string `json:"theme_id"`
+	Route    string `json:"route"`
+	Snippet  string `json:"snippet"` // Page content (e.g. MDX body or plain text) to embed.
 }
 
-// ThemeComponentUpdated is published when a theme component is created or updated (shops → ai indexer).
+// ThemeComponentUpdated is published when a theme component is created or updated. AI embeds Snippet and indexes.
 type ThemeComponentUpdated struct {
-	ThemeName    string `json:"theme_name"`
+	ShopID       string `json:"shop_id"`
+	ThemeID      string `json:"theme_id"`
 	ComponentKey string `json:"component_key"`
+	Snippet      string `json:"snippet"`
 }
 
 // ProductUpdated is published when a product is created or updated (products → ai indexer).

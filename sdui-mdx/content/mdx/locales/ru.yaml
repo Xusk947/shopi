@@ -27,3 +27,4 @@ cart:
   link: "Корзина"
   lineTotal: "Сумма"
   product: "Товар"
+  remove: "Удалить"

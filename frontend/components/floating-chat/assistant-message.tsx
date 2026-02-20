@@ -10,7 +10,7 @@ function ToolCallBlock ({ name, input, result }: ToolCall) {
     <div className="rounded-lg border border-border/80 bg-background/60 px-3 py-2 my-2 text-xs font-medium space-y-1">
       <div className="flex items-center gap-2 text-primary">
         <span className="shrink-0" aria-hidden>🔧</span>
-        <span>Вызов инструмента: <code className="rounded bg-muted px-1">{name}</code></span>
+        <span>Tool call: <code className="rounded bg-muted px-1">{name}</code></span>
       </div>
       {input != null && input !== '' && (
         <pre className="mt-1 overflow-x-auto text-[11px] text-muted-foreground whitespace-pre-wrap break-all font-normal">

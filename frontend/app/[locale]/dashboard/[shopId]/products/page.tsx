@@ -1,15 +1,31 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import Image from "next/image"
 import { authClient } from "@/lib/auth-client"
 import { useRouter, useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Package, Search, Settings, Filter, MoreHorizontal } from "lucide-react"
+import { Package, Search, Settings, Filter, MoreHorizontal, Trash2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
 import Client, { Local } from "@/lib/client"
 import type { shops, products } from "@/lib/client"
+import { getCdnImageUrl } from "@/lib/chat-ws"
 
 type Shop = shops.Shop
 type Product = products.Product
@@ -26,6 +42,7 @@ export default function ShopManagePage() {
     const [products, setProducts] = useState<Product[]>([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState("")
+    const [productToDelete, setProductToDelete] = useState<Product | null>(null)
 
     const encoreClient = new Client(Local, {
         auth: () => session?.session.token || ""
@@ -67,6 +84,31 @@ export default function ShopManagePage() {
         }
     }
 
+    const refetchProducts = useCallback(async () => {
+        if (!shopId || !session?.session?.token) return
+        const client = new Client(Local, { auth: () => session?.session?.token ?? "" })
+        try {
+            const productsData = await client.products.ListProducts({
+                ShopID: shopId,
+                Status: "",
+                Limit: 100,
+                Offset: 0
+            })
+            setProducts(productsData.products || [])
+        } catch {
+            // ignore
+        }
+    }, [shopId, session?.session?.token])
+
+    useEffect(() => {
+        const onChatStreamDone = (e: Event) => {
+            const detail = (e as CustomEvent<{ shopId?: string }>).detail
+            if (detail?.shopId === shopId) refetchProducts()
+        }
+        window.addEventListener('chat-stream-done', onChatStreamDone)
+        return () => window.removeEventListener('chat-stream-done', onChatStreamDone)
+    }, [shopId, refetchProducts])
+
     const filteredProducts = products.filter(p =>
         p.title.toLowerCase().includes(searchQuery.toLowerCase())
     )
@@ -97,6 +139,18 @@ export default function ShopManagePage() {
         }
     }
 
+    const handleConfirmDelete = async () => {
+        if (!productToDelete) return
+        try {
+            await encoreClient.products.DeleteProduct(productToDelete.id)
+            toast.success(t('productDeleted'))
+            setProductToDelete(null)
+            await refetchProducts()
+        } catch (err) {
+            console.error(err)
+            toast.error(t('deleteProductError'))
+        }
+    }
 
     if (isPending || loading) {
         return (
@@ -114,6 +168,24 @@ export default function ShopManagePage() {
 
     return (
         <div className="container max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+            <Dialog open={!!productToDelete} onOpenChange={(open) => !open && setProductToDelete(null)}>
+                <DialogContent className="sm:max-w-[425px]" onClick={(e) => e.stopPropagation()}>
+                    <DialogHeader>
+                        <DialogTitle>{t('deleteConfirmTitle')}</DialogTitle>
+                        <DialogDescription>
+                            {t('deleteConfirmDescription', { title: productToDelete?.title ?? '' })}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setProductToDelete(null)}>
+                            {t('deleteCancel')}
+                        </Button>
+                        <Button variant="destructive" onClick={handleConfirmDelete}>
+                            {t('deleteProduct')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Filters and Search */}
             <div className="flex items-center gap-3 mb-6">
@@ -164,8 +236,19 @@ export default function ShopManagePage() {
                                 className="group flex items-center gap-4 px-4 py-3 hover:bg-muted/50 border-b border-border/40 last:border-0 cursor-pointer transition-colors"
                             >
                                 <div className="flex-1 flex items-center gap-3">
-                                    <div className="h-6 w-6 rounded bg-muted flex items-center justify-center text-xs text-muted-foreground">
-                                        <Package className="h-3 w-3" />
+                                    <div className="h-9 w-9 shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center text-muted-foreground">
+                                        {product.image_ids?.length ? (
+                                            <Image
+                                                src={getCdnImageUrl(product.image_ids[0], { w: 72, h: 72, fit: 'contain' })}
+                                                alt=""
+                                                width={36}
+                                                height={36}
+                                                className="h-full w-full object-cover"
+                                                unoptimized
+                                            />
+                                        ) : (
+                                            <Package className="h-4 w-4" />
+                                        )}
                                     </div>
                                     <div>
                                         <div className="text-sm font-medium text-foreground">{product.title}</div>
@@ -182,10 +265,26 @@ export default function ShopManagePage() {
                                 <div className="w-24 text-xs text-muted-foreground">
                                     -
                                 </div>
-                                <div className="w-8 flex justify-end">
-                                    <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-                                    </Button>
+                                <div className="w-8 flex justify-end" onClick={(e) => e.stopPropagation()}>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                                className="text-destructive focus:text-destructive"
+                                                onSelect={(e) => {
+                                                    e.preventDefault()
+                                                    setProductToDelete(product)
+                                                }}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5 mr-2" />
+                                                {t('deleteProduct')}
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </div>
                             </div>
                         ))}

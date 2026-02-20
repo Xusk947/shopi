@@ -9,7 +9,8 @@ import {
   subscribe,
   getCartTotal,
   updateQuantity,
-  removeItem
+  removeItem,
+  removeItemAt
 } from '@/lib/cart-store'
 
 /** Стабильные значения для getServerSnapshot (SSR), чтобы избежать бесконечного цикла. */
@@ -31,6 +32,7 @@ type CartContextValue = {
   totalPrice: number
   updateQuantity: (productId: string, variantId: string, delta: number) => void
   removeItem: (productId: string, variantId: string) => void
+  removeItemAt: (index: number) => void
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
@@ -54,7 +56,8 @@ export function CartProvider ({ children }: { children: React.ReactNode }) {
     totalItems,
     totalPrice,
     updateQuantity,
-    removeItem
+    removeItem,
+    removeItemAt
   }
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }
@@ -87,36 +90,40 @@ export function CartHasItems ({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
-/** Итератор: один ребёнок-шаблон, клонируется на каждый item с item, onPlus, onMinus. */
+/** Итератор: один ребёнок-шаблон, клонируется на каждый item с item, onPlus, onMinus, onRemove. */
 export function CartItemList ({ children }: { children?: React.ReactNode }) {
-  const { items, updateQuantity: update } = useCart()
+  const { items, updateQuantity: update, removeItemAt: removeAt } = useCart()
   const template = React.Children.toArray(children)[0] as React.ReactElement<{
     item: CartItem
     onPlus: () => void
     onMinus: () => void
+    onRemove?: () => void
   }> | undefined
   if (!template) return null
   return (
     <>
-      {items.map((item) =>
+      {items.map((item, index) =>
         React.cloneElement(template, {
-          key: `${item.productId}-${item.variantId}`,
+          key: `${item.productId}-${item.variantId}-${index}`,
           item,
           onPlus: () => update(item.productId, item.variantId, 1),
-          onMinus: () => update(item.productId, item.variantId, -1)
+          onMinus: () => update(item.productId, item.variantId, -1),
+          onRemove: () => removeAt(index)
         })
       )}
     </>
   )
 }
 
-/** Одна строка товара в таблице: превью (ссылка на товар), название (ссылка), кол-во +/- , сумма. */
+/** Одна строка товара в таблице: превью (ссылка на товар), название (ссылка), кол-во +/- , сумма, удалить. */
 export function CartItemRow ({
   item,
   onPlus,
   onMinus,
+  onRemove,
   quantityLabel = '',
   totalLabel = '',
+  removeLabel = 'Remove',
   productBaseUrl = '',
   noImageLabel = '?',
   className = ''
@@ -124,8 +131,10 @@ export function CartItemRow ({
   item: CartItem
   onPlus: () => void
   onMinus: () => void
+  onRemove?: () => void
   quantityLabel?: string
   totalLabel?: string
+  removeLabel?: string
   productBaseUrl?: string
   noImageLabel?: string
   className?: string
@@ -152,14 +161,40 @@ export function CartItemRow ({
       <td className="py-3 align-middle">
         <span className="sr-only">{quantityLabel}</span>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={onMinus} className="size-8 rounded border flex items-center justify-center hover:bg-muted" aria-label="-">−</button>
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMinus() }}
+            className="size-8 rounded border flex items-center justify-center hover:bg-muted"
+            aria-label="-"
+          >
+            −
+          </button>
           <span className="tabular-nums min-w-[1.5rem] text-center text-sm">{item.quantity}</span>
-          <button type="button" onClick={onPlus} className="size-8 rounded border flex items-center justify-center hover:bg-muted" aria-label="+">+</button>
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onPlus() }}
+            className="size-8 rounded border flex items-center justify-center hover:bg-muted"
+            aria-label="+"
+          >
+            +
+          </button>
         </div>
       </td>
       <td className="py-3 pl-2 text-right align-middle tabular-nums font-medium">
         {totalLabel} {lineTotal.toFixed(2)}
       </td>
+      {onRemove ? (
+        <td className="py-3 pl-2 align-middle w-20">
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRemove() }}
+            className="text-muted-foreground hover:text-destructive text-sm underline"
+            aria-label={removeLabel}
+          >
+            {removeLabel}
+          </button>
+        </td>
+      ) : null}
     </tr>
   )
 }

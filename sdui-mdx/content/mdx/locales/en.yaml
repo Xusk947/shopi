@@ -27,3 +27,4 @@ cart:
   link: "Cart"
   lineTotal: "Subtotal"
   product: "Product"
+  remove: "Remove"

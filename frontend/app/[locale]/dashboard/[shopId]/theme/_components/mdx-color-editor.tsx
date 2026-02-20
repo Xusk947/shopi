@@ -137,9 +137,10 @@ type Props = {
   onSave: (newBody: string) => void
   onLivePreview?: (from: string, to: string) => void
   saving?: boolean
+  disableAutoSave?: boolean
 }
 
-export function MdxColorEditor ({ mdxBody, onSave, onLivePreview, saving }: Props) {
+export function MdxColorEditor ({ mdxBody, onSave, onLivePreview, saving, disableAutoSave }: Props) {
   const entries = useMemo(() => extractColorEntries(mdxBody), [mdxBody])
   const [overrides, setOverrides] = useState<Record<string, string>>({})
 
@@ -161,12 +162,13 @@ export function MdxColorEditor ({ mdxBody, onSave, onLivePreview, saving }: Prop
   }, [])
 
   const scheduleSave = useCallback(() => {
+    if (disableAutoSave) return
     clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
       const { mdxBody: body, overrides: allOverrides, onSave: save } = latestRef.current
       save(buildReplacedBody(body, allOverrides))
     }, 400)
-  }, [buildReplacedBody])
+  }, [buildReplacedBody, disableAutoSave])
 
   const handleChange = useCallback((originalCls: string, newCls: string) => {
     const domCurrent = domStateRef.current[originalCls] ?? originalCls
@@ -180,12 +182,13 @@ export function MdxColorEditor ({ mdxBody, onSave, onLivePreview, saving }: Prop
 
   // On blur/Enter: flush immediately without waiting for debounce
   const handleSave = useCallback((originalCls: string) => {
+    if (disableAutoSave) return
     const { overrides: allOverrides, mdxBody: body, onSave: save } = latestRef.current
     const newCls = (allOverrides[originalCls] ?? '').trim()
     if (!newCls || newCls === originalCls) return
     clearTimeout(saveTimerRef.current)
     save(buildReplacedBody(body, allOverrides))
-  }, [buildReplacedBody])
+  }, [buildReplacedBody, disableAutoSave])
 
   if (entries.length === 0) {
     return (

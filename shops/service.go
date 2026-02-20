@@ -13,8 +13,12 @@ var shopsDB = sqldb.NewDatabase("shops", sqldb.DatabaseConfig{
 	Migrations: "./migrations",
 })
 
+var svc *Service
+
 func initService() (*Service, error) {
-	return &Service{
+	s := &Service{
 		db: shopsDB,
-	}, nil
+	}
+	svc = s
+	return s, nil
 }

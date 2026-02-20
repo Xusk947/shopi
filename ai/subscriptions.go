@@ -2,68 +2,128 @@ package ai
 
 import (
 	"context"
-	"log"
+	"strings"
 
+	"encore.app/ai/core"
 	"encore.app/events"
 	"encore.dev/pubsub"
+	"encore.dev/rlog"
 )
 
 var (
 	_ = pubsub.NewSubscription(events.ThemePageUpdatedTopic, "ai-index-theme-page", pubsub.SubscriptionConfig[*events.ThemePageUpdated]{
-		Handler: pubsub.MethodHandler((*Service).HandleThemePageUpdated),
+		Handler: pubsub.MethodHandler((*Service).handleThemePageUpdated),
 	})
 	_ = pubsub.NewSubscription(events.ThemeComponentUpdatedTopic, "ai-index-theme-component", pubsub.SubscriptionConfig[*events.ThemeComponentUpdated]{
-		Handler: pubsub.MethodHandler((*Service).HandleThemeComponentUpdated),
+		Handler: pubsub.MethodHandler((*Service).handleThemeComponentUpdated),
 	})
 	_ = pubsub.NewSubscription(events.ProductUpdatedTopic, "ai-index-product", pubsub.SubscriptionConfig[*events.ProductUpdated]{
-		Handler: pubsub.MethodHandler((*Service).HandleProductUpdated),
+		Handler: pubsub.MethodHandler((*Service).handleProductUpdated),
 	})
 )
 
-// HandleThemePageUpdated indexes the theme page for RAG (idempotent).
-func (s *Service) HandleThemePageUpdated(ctx context.Context, event *events.ThemePageUpdated) error {
-	if event == nil || event.ThemeName == "" || event.Route == "" {
+func (s *Service) handleThemePageUpdated(ctx context.Context, event *events.ThemePageUpdated) error {
+	if event == nil || event.ShopID == "" || event.ThemeID == "" || event.Route == "" {
 		return nil
 	}
-	err := s.ReindexThemePage(ctx, &ReindexThemePageParams{ThemeName: event.ThemeName, Route: event.Route})
+	snippet := strings.TrimSpace(event.Snippet)
+	if snippet == "" {
+		return nil
+	}
+	emb, err := core.EmbedTexts(ctx, []string{snippet})
 	if err != nil {
-		log.Printf("[ai] index theme page %q %q: %v", event.ThemeName, event.Route, err)
+		rlog.Error("theme page embed failed", "route", event.Route, "err", err)
+		return err
+	}
+	if len(emb) != 1 {
+		return nil
+	}
+	err = core.IndexThemeChunk(ctx, event.ShopID, event.ThemeID, "page", event.Route, event.Route, snippet, emb[0])
+	if err != nil {
+		rlog.Error("theme page index failed", "route", event.Route, "err", err)
 		return err
 	}
 	return nil
 }
 
-// HandleThemeComponentUpdated indexes the theme component for RAG (idempotent).
-func (s *Service) HandleThemeComponentUpdated(ctx context.Context, event *events.ThemeComponentUpdated) error {
-	if event == nil || event.ThemeName == "" || event.ComponentKey == "" {
+func (s *Service) handleThemeComponentUpdated(ctx context.Context, event *events.ThemeComponentUpdated) error {
+	if event == nil || event.ShopID == "" || event.ThemeID == "" || event.ComponentKey == "" {
 		return nil
 	}
-	err := s.ReindexThemeComponent(ctx, &ReindexThemeComponentParams{ThemeName: event.ThemeName, ComponentKey: event.ComponentKey})
+	snippet := strings.TrimSpace(event.Snippet)
+	if snippet == "" {
+		return nil
+	}
+	emb, err := core.EmbedTexts(ctx, []string{snippet})
 	if err != nil {
-		log.Printf("[ai] index theme component %q %q: %v", event.ThemeName, event.ComponentKey, err)
+		rlog.Error("theme component embed failed", "key", event.ComponentKey, "err", err)
+		return err
+	}
+	if len(emb) != 1 {
+		return nil
+	}
+	err = core.IndexThemeChunk(ctx, event.ShopID, event.ThemeID, "component", event.ComponentKey, event.ComponentKey, snippet, emb[0])
+	if err != nil {
+		rlog.Error("theme component index failed", "key", event.ComponentKey, "err", err)
 		return err
 	}
 	return nil
 }
 
-// HandleProductUpdated indexes the product for RAG (idempotent).
-// Uses event payload (no auth) so the subscription does not call back into products.
-func (s *Service) HandleProductUpdated(ctx context.Context, event *events.ProductUpdated) error {
-	if event == nil || event.ProductID == "" || event.ShopID == "" || event.Title == "" {
+func (s *Service) handleProductUpdated(ctx context.Context, event *events.ProductUpdated) error {
+	if event == nil || event.ShopID == "" || event.ProductID == "" {
 		return nil
 	}
-	err := s.IndexProduct(ctx, &IndexProductParams{
-		ShopID:      event.ShopID,
-		ProductID:   event.ProductID,
-		Title:       event.Title,
-		Description: event.Description,
-		Tags:        event.Tags,
-		Vendor:      event.Vendor,
-		ProductType: event.ProductType,
-	})
+	snippet := buildProductSnippet(event)
+	if snippet == "" {
+		return nil
+	}
+	emb, err := core.EmbedTexts(ctx, []string{snippet})
 	if err != nil {
-		log.Printf("[ai] index product %q: %v", event.ProductID, err)
+		rlog.Error("product embed failed", "product_id", event.ProductID, "err", err)
+		return err
+	}
+	if len(emb) != 1 {
+		return nil
+	}
+	err = core.IndexProductChunk(ctx, event.ShopID, event.ProductID, snippet, emb[0])
+	if err != nil {
+		rlog.Error("product index failed", "product_id", event.ProductID, "err", err)
 		return err
 	}
 	return nil
+}
+
+func buildProductSnippet(e *events.ProductUpdated) string {
+	var b strings.Builder
+	if e.Title != "" {
+		b.WriteString(e.Title)
+	}
+	if e.Description != "" {
+		if b.Len() > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString(e.Description)
+	}
+	for _, t := range e.Tags {
+		if t != "" {
+			if b.Len() > 0 {
+				b.WriteString(" ")
+			}
+			b.WriteString(t)
+		}
+	}
+	if e.Vendor != nil && *e.Vendor != "" {
+		if b.Len() > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString(*e.Vendor)
+	}
+	if e.ProductType != nil && *e.ProductType != "" {
+		if b.Len() > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString(*e.ProductType)
+	}
+	return b.String()
 }

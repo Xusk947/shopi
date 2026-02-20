@@ -24,6 +24,7 @@ data: [shop]
                   <th scope="col" className="py-3 px-2 font-medium">{t('cart.product')}</th>
                   <th scope="col" className="py-3 px-2 font-medium w-28">{t('cart.quantity')}</th>
                   <th scope="col" className="py-3 px-2 font-medium text-right w-24">{t('cart.lineTotal')}</th>
+                  <th scope="col" className="py-3 px-2 font-medium w-20">{t('cart.remove')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -31,6 +32,7 @@ data: [shop]
                   <CartItemRow
                     quantityLabel={t('cart.quantity')}
                     totalLabel={t('cart.lineTotal')}
+                    removeLabel={t('cart.remove')}
                     productBaseUrl={`/${shopId}/${locale}/products`}
                     noImageLabel={t('shop.noImage')}
                     className="border-b last:border-0"
