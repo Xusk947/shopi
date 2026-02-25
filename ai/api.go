@@ -24,6 +24,7 @@ import (
 )
 
 var orchestratorFlow flows.OrchestratorFlow
+var createShopFlow flows.CreateShopFlow
 
 var secrets struct {
 	GeminiAPIKey string // Google AI (Gemini) API key. Set via Encore: encore secret set --type dev,local,pr GeminiAPIKey

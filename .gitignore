@@ -3,6 +3,7 @@ encore.gen.go
 encore.gen.cue
 /encore.gen
 .pnpm-store
+.genkit
 
 # Rust embedder (models + build + inspect output)
 rust-embed-service/target/
