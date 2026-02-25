@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"encore.app/ai/flows"
+	appauth "encore.app/auth"
 	"encore.app/products"
 	"encore.app/shops"
 	"encore.dev/beta/auth"
@@ -29,7 +30,10 @@ func TestOrchestratorFlow_RealRun(t *testing.T) {
 	}
 
 	userID := auth.UID("018d46e0-0000-7000-8000-000000000000")
-	et.OverrideAuthInfo(userID, nil)
+	authData := &appauth.AuthData{}
+	et.OverrideAuthInfo(userID, authData)
+	// Контекст с auth для вложенных вызовов (flow -> tools -> shops/products API).
+	ctx = auth.WithContext(ctx, userID, authData)
 
 	// Один магазин для всего теста
 	shopResp, err := shops.CreateShop(ctx, &shops.CreateShopParams{Name: "Orchestrator Test Shop"})

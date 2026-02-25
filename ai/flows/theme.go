@@ -2,6 +2,8 @@ package flows
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"encore.app/ai/tools"
 	"encore.app/ai/core"
@@ -61,13 +63,27 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 				opts = append(opts, ai.WithTools(designTools...))
 			}
 
+			var streamedText strings.Builder
 			stream := prompt.ExecuteStream(ctx, opts...)
 			for v, err := range stream {
 				if err != nil {
+					// Gemini иногда отдаёт пустой/невалидный candidate в stream-режиме.
+					// Делаем одноразовый fallback на non-stream execute, чтобы не падать целым оркестратором.
+					if strings.Contains(err.Error(), "no valid candidates were found in the generate response") && streamedText.Len() == 0 {
+						resp, fallbackErr := prompt.Execute(ctx, opts...)
+						if fallbackErr == nil {
+							if text := strings.TrimSpace(resp.Text()); text != "" && sendChunk != nil {
+								_ = sendChunk(ctx, text)
+							}
+							return ThemeFlowOutput{}, nil
+						}
+						return ThemeFlowOutput{}, errors.Join(err, fallbackErr)
+					}
 					return ThemeFlowOutput{}, err
 				}
 				if v != nil && !v.Done && v.Chunk != nil {
 					if text := v.Chunk.Text(); text != "" && sendChunk != nil {
+						streamedText.WriteString(text)
 						_ = sendChunk(ctx, text)
 					}
 				}

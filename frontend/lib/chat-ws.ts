@@ -104,8 +104,16 @@ export type HistoryMessage = {
 export type HistoryPayload = { messages: HistoryMessage[] }
 export type TextChunkPayload = { text: string }
 export type DonePayload = { tasks_completed?: number }
-export type ToolStartPayload = { tool_name: string; input?: string }
-export type ToolResultPayload = { tool_name: string; output?: string }
+export type ToolStartPayload = {
+  tool_name: string
+  input?: string
+  agent_type?: 'design' | 'product' | 'general' | 'unknown'
+}
+export type ToolResultPayload = {
+  tool_name: string
+  output?: string
+  agent_type?: 'design' | 'product' | 'general' | 'unknown'
+}
 export type ErrorPayload = { message: string }
 
 export type ServerEnvelope = {

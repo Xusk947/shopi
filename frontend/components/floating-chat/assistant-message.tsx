@@ -5,12 +5,82 @@ import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
 import type { ToolCall } from './types'
 
-function ToolCallBlock ({ name, input, result }: ToolCall) {
+function agentLabel(agent?: ToolCall['agent']): string {
+  switch (agent) {
+    case 'design':
+      return 'Design agent'
+    case 'product':
+      return 'Product agent'
+    case 'general':
+      return 'General agent'
+    default:
+      return 'Unknown agent'
+  }
+}
+
+function inferAgentFromToolName(name: string): ToolCall['agent'] {
+  if (!name) return 'unknown'
+  if (
+    name.startsWith('theme_') ||
+    name.includes('get_theme') ||
+    name.includes('update_theme') ||
+    name.includes('list_google_fonts') ||
+    name.includes('suggest_palette')
+  ) {
+    return 'design'
+  }
+  if (
+    name.includes('product') ||
+    name.includes('variant') ||
+    name.includes('option') ||
+    name.includes('inventory') ||
+    name.includes('collection') ||
+    name.includes('category')
+  ) {
+    return 'product'
+  }
+  if (
+    name.includes('shop_') ||
+    name.includes('media_') ||
+    name.includes('search_') ||
+    name.includes('knowledge') ||
+    name.includes('rag') ||
+    name.includes('get_upload_url')
+  ) {
+    return 'general'
+  }
+  return 'unknown'
+}
+
+function ToolCallBlock ({ name, input, result, agent }: ToolCall) {
+  const status = result ? 'done' : 'running'
+  const resolvedAgent = agent ?? inferAgentFromToolName(name)
   return (
-    <div className="rounded-lg border border-border/80 bg-background/60 px-3 py-2 my-2 text-xs font-medium space-y-1">
-      <div className="flex items-center gap-2 text-primary">
-        <span className="shrink-0" aria-hidden>🔧</span>
-        <span>Tool call: <code className="rounded bg-muted px-1">{name}</code></span>
+    <div className="rounded-lg border border-border/80 bg-background/60 px-3 py-2 my-2 text-xs font-medium space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-primary">
+          <span className="shrink-0" aria-hidden>🔧</span>
+          <span className="truncate">Tool call</span>
+        </div>
+        <span
+          className={cn(
+            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+            status === 'done'
+              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+              : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+          )}
+        >
+          {status}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-foreground/80">
+          {agentLabel(resolvedAgent)}
+        </span>
+        <code className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+          {name}
+        </code>
       </div>
       {input != null && input !== '' && (
         <pre className="mt-1 overflow-x-auto text-[11px] text-muted-foreground whitespace-pre-wrap break-all font-normal">
@@ -32,7 +102,7 @@ export function AssistantMessage ({ content, toolCalls, className }: { content: 
       {toolCalls && toolCalls.length > 0 && (
         <div className="space-y-1 mb-2">
           {toolCalls.map((tc, i) => (
-            <ToolCallBlock key={i} name={tc.name} input={tc.input} result={tc.result} />
+            <ToolCallBlock key={i} name={tc.name} input={tc.input} result={tc.result} agent={tc.agent} />
           ))}
         </div>
       )}

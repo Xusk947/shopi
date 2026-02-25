@@ -10,6 +10,14 @@ import (
 	"google.golang.org/genai"
 )
 
+func isNotFoundErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "not_found") || strings.Contains(s, "not found")
+}
+
 // UpdateThemeInput — вход для update_theme. Все поля опциональны (обновляются только переданные).
 type UpdateThemeInput struct {
 	PrimaryColor    string `json:"primary_color,omitempty" jsonschema_description:"Primary brand color (hex, e.g. #111111)"`
@@ -49,6 +57,32 @@ type UpdateThemeComponentInput struct {
 type SuggestPaletteInput struct {
 	Description string   `json:"description,omitempty" jsonschema_description:"Style or mood (e.g. pink website, minimal dark theme). Use when user wants a new palette by description."`
 	CurrentHex  []string `json:"current_hexes,omitempty" jsonschema_description:"Current hex colors to complement or improve. Optional; use when refining existing palette."`
+}
+
+// ListGoogleFontsInput — вход для list_google_fonts.
+type ListGoogleFontsInput struct {
+	Query string `json:"query,omitempty" jsonschema_description:"Optional search query, e.g. inter, serif, mono"`
+	Limit int    `json:"limit,omitempty" jsonschema_description:"Optional max number of fonts to return (default 100, max 200)"`
+}
+
+// Must mirror frontend FontPicker list for parity with manual UX.
+var googleFontsCatalog = []string{
+	"Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Raleway",
+	"Oswald", "Nunito", "Playfair Display", "Merriweather", "Ubuntu", "PT Sans",
+	"Noto Sans", "Source Sans 3", "Lora", "Work Sans", "Rubik", "DM Sans",
+	"Josefin Sans", "Barlow", "Nunito Sans", "Fira Sans", "Quicksand", "Mulish",
+	"Heebo", "Inconsolata", "Kanit", "Bitter", "Titillium Web", "Cabin",
+	"EB Garamond", "IBM Plex Sans", "Space Grotesk", "Exo 2", "Jost", "Outfit",
+	"Arimo", "Libre Baskerville", "PT Serif", "Anton", "Bebas Neue", "DM Serif Display",
+	"Crimson Text", "Spectral", "Cormorant Garamond", "Libre Franklin", "Mukta",
+	"Hind", "Karla", "Muli", "Oxygen", "Source Serif 4", "Pacifico", "Dancing Script",
+	"Comfortaa", "Varela Round", "Zilla Slab", "Arvo", "Dosis", "Yanone Kaffeesatz",
+	"Abel", "Signika", "Catamaran", "Noto Serif", "Neuton", "Vollkorn", "Cinzel",
+	"Rokkitt", "Fjord One", "Aleo", "Cardo", "Alegreya", "Alegreya Sans",
+	"Quattrocento", "Quattrocento Sans", "Gentium Plus", "Domine", "Faustina",
+	"Sora", "Manrope", "Plus Jakarta Sans", "Be Vietnam Pro", "Lexend",
+	"Albert Sans", "Figtree", "Bricolage Grotesque", "Fraunces", "Archivo",
+	"Chivo", "Epilogue", "Urbanist", "Familjen Grotesk",
 }
 
 func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
@@ -131,6 +165,9 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 			}
 			page, err := shops.GetThemePage(tc.Context, themeResp.ThemeName, in.Route)
 			if err != nil {
+				if isNotFoundErr(err) {
+					return "Theme page not found for this route. Try another route (e.g. /, /products, /about) or edit a component via get_theme_component.", nil
+				}
 				return "", fmt.Errorf("get theme page: %w", err)
 			}
 			return page.MdxBody, nil
@@ -154,6 +191,9 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 			params := &shops.UpdateThemeComponentParams{ComponentKey: in.ComponentKey, MdxBody: in.MdxBody}
 			_, err = shops.UpdateThemeComponent(tc.Context, themeResp.ThemeName, params)
 			if err != nil {
+				if isNotFoundErr(err) {
+					return "Theme component not found. No changes applied. Try editing a page route via update_theme_page instead.", nil
+				}
 				return "", fmt.Errorf("update theme component: %w", err)
 			}
 			return "Theme component updated successfully.", nil
@@ -176,6 +216,9 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 			}
 			comp, err := shops.GetThemeComponent(tc.Context, themeResp.ThemeName, in.ComponentKey)
 			if err != nil {
+				if isNotFoundErr(err) {
+					return "Theme component not found for this key. Try another key (e.g. shop/header, shop/footer) or use get_theme_page for route-level edits.", nil
+				}
 				return "", fmt.Errorf("get theme component: %w", err)
 			}
 			return comp.MdxBody, nil
@@ -211,5 +254,37 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 		},
 	)
 
-	return []ai.ToolRef{updateTheme, updateThemePage, getThemePage, updateThemeComponent, getThemeComponent, suggestPalette}
+	listGoogleFonts := genkit.DefineTool(g, "list_google_fonts",
+		"Returns available Google Fonts for theme editing (same catalog as the manual FontPicker in editor). Optional: query and limit.",
+		func(tc *ai.ToolContext, in ListGoogleFontsInput) (string, error) {
+			limit := in.Limit
+			if limit <= 0 {
+				limit = 100
+			}
+			if limit > 200 {
+				limit = 200
+			}
+			query := strings.TrimSpace(strings.ToLower(in.Query))
+			items := make([]string, 0, len(googleFontsCatalog))
+			for _, f := range googleFontsCatalog {
+				if query == "" || strings.Contains(strings.ToLower(f), query) {
+					items = append(items, f)
+				}
+			}
+			if len(items) > limit {
+				items = items[:limit]
+			}
+			return strings.Join(items, ", "), nil
+		},
+	)
+
+	return []ai.ToolRef{
+		updateTheme,
+		updateThemePage,
+		getThemePage,
+		updateThemeComponent,
+		getThemeComponent,
+		suggestPalette,
+		listGoogleFonts,
+	}
 }

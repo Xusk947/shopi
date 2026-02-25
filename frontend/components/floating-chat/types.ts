@@ -2,6 +2,7 @@ export type ToolCall = {
   name: string
   input?: string
   result?: string
+  agent?: 'design' | 'product' | 'general' | 'unknown'
 }
 
 export type ChatMessage = {

@@ -54,6 +54,36 @@ function historyMessageToChatMessage(m: HistoryMessage): ChatMessage {
   }
 }
 
+function inferAgentFromToolName(name: string): ToolCall['agent'] {
+  if (!name) return 'unknown'
+  const designPrefixes = [
+    'theme_',
+    'get_theme',
+    'update_theme',
+    'list_google_fonts',
+    'suggest_palette',
+    'generate_theme',
+  ]
+  if (designPrefixes.some((prefix) => name.startsWith(prefix) || name.includes(prefix))) {
+    return 'design'
+  }
+  const productPrefixes = [
+    'product',
+    'variant',
+    'option',
+    'inventory',
+    'collection',
+    'category',
+    'create_product',
+    'update_product',
+    'delete_product',
+  ]
+  if (productPrefixes.some((prefix) => name.includes(prefix))) return 'product'
+  const generalPrefixes = ['shop_', 'media_', 'search_', 'knowledge', 'rag', 'get_upload_url']
+  if (generalPrefixes.some((prefix) => name.includes(prefix))) return 'general'
+  return 'unknown'
+}
+
 export function useChat(shopId: string) {
   const [open, setOpen] = useState(false)
   const [chats, setChats] = useState<StoredChat[]>(() => loadChats(shopId))
@@ -65,7 +95,7 @@ export function useChat(shopId: string) {
   const [thinking, setThinking] = useState(false)
   const [streamingContent, setStreamingContent] = useState('')
   const [streamingToolCalls, setStreamingToolCalls] = useState<
-    Array<{ name: string; input?: string; result?: string }>
+    Array<{ name: string; input?: string; result?: string; agent?: ToolCall['agent'] }>
   >([])
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null)
   const [pageContext, setPageContext] = useState<SendMessagePayload['page_context']>()
@@ -382,9 +412,10 @@ export function useChat(shopId: string) {
           const p = env.payload as ToolStartPayload
           const name = p?.tool_name ?? ''
           const inputVal = p?.input
+          const agent = p?.agent_type ?? inferAgentFromToolName(name)
           toolCallsRef.current = [
             ...toolCallsRef.current,
-            { name, input: inputVal },
+            { name, input: inputVal, agent },
           ]
           setStreamingToolCalls([...toolCallsRef.current])
           break
@@ -397,6 +428,9 @@ export function useChat(shopId: string) {
             toolCallsRef.current[toolCallsRef.current.length - 1] = {
               ...toolCallsRef.current[toolCallsRef.current.length - 1],
               result,
+              agent:
+                p?.agent_type ??
+                toolCallsRef.current[toolCallsRef.current.length - 1].agent,
             }
             setStreamingToolCalls([...toolCallsRef.current])
           }

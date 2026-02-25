@@ -103,6 +103,14 @@ export default function DashboardPage() {
           You don't have any shops yet. Create your first shop to get started managing products and orders.
         </p>
 
+        <Button
+          size="lg"
+          variant="outline"
+          className="w-full mb-3"
+          onClick={() => router.push(`/${locale}/dashboard/create-shop`)}
+        >
+          Create with AI (chat + photos)
+        </Button>
         <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
           <DialogTrigger asChild>
             <Button size="lg" className="w-full">

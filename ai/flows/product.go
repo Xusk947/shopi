@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"encore.app/ai/tools"
 	"encore.app/ai/core"
+	"encore.app/ai/tools"
 	"github.com/firebase/genkit/go/ai"
 	gcore "github.com/firebase/genkit/go/core"
 	"github.com/firebase/genkit/go/genkit"
@@ -104,11 +104,8 @@ func DefineProductFlow(g *genkit.Genkit, productTools []ai.ToolRef) ProductFlow 
 						userParts = append(userParts, ai.NewDataPart(dataURI))
 					}
 				}
-				opts := []ai.GenerateOption{
-					ai.WithMessages(
-						ai.NewSystemTextMessage(systemText),
-					),
-					ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: 2048}),
+				messages := []*ai.Message{
+					ai.NewSystemTextMessage(systemText),
 				}
 				// Добавляем историю сообщений, если есть
 				for _, msg := range input.History {
@@ -120,10 +117,14 @@ func DefineProductFlow(g *genkit.Genkit, productTools []ai.ToolRef) ProductFlow 
 					if imgParts := resolveHistoryImages(ctx, msg.ImageIDs); len(imgParts) > 0 {
 						parts = append(parts, imgParts...)
 					}
-					opts = append(opts, ai.WithMessages(ai.NewMessage(role, nil, parts...)))
+					messages = append(messages, ai.NewMessage(role, nil, parts...))
 				}
 				// Добавляем текущее сообщение пользователя с картинками
-				opts = append(opts, ai.WithMessages(ai.NewUserMessage(userParts...)))
+				messages = append(messages, ai.NewUserMessage(userParts...))
+				opts := []ai.GenerateOption{
+					ai.WithMessages(messages...),
+					ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: 2048}),
+				}
 				if len(productTools) > 0 {
 					opts = append(opts, ai.WithTools(productTools...))
 				}
@@ -145,7 +146,7 @@ func DefineProductFlow(g *genkit.Genkit, productTools []ai.ToolRef) ProductFlow 
 			if prompt == nil {
 				return ProductFlowOutput{}, nil
 			}
-			
+
 			opts := []ai.PromptExecuteOption{
 				ai.WithInput(map[string]any{
 					"query":        input.Query,

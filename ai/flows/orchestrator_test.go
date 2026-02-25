@@ -7,7 +7,6 @@ import (
 	"encore.app/ai/core"
 )
 
-// Интеграционный тест с реальным флоу: см. ai/orchestrator_test.go (TestOrchestratorFlow_RealRun).
 
 // TestExecuteRoutedTasks_unit проверяет вызов раннеров (флоу) по списку задач (без LLM).
 func TestExecuteRoutedTasks_unit(t *testing.T) {

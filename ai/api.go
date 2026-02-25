@@ -8,16 +8,19 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
+	"encore.app/ai/core"
 	"encore.app/ai/flows"
 	"encore.app/ai/tools"
 	"encore.app/auth"
 	"encore.app/media"
+	encauth "encore.dev/beta/auth"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/googlegenai"
 	"github.com/google/uuid"
-	encauth "encore.dev/beta/auth"
 )
 
 var orchestratorFlow flows.OrchestratorFlow
@@ -45,10 +48,29 @@ func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.Orchestrat
 	if apiKey == "" {
 		return nil, nil
 	}
+	var promptRoot string
+	if _, filename, _, ok := runtime.Caller(0); ok {
+		if d := filepath.Dir(filename); d != "" {
+			if _, err := os.Stat(filepath.Join(d, "prompts")); err == nil {
+				promptRoot = d
+			}
+		}
+	}
+	if promptRoot == "" {
+		for _, root := range []string{".", "ai"} {
+			if _, err := os.Stat(filepath.Join(root, "prompts")); err == nil {
+				promptRoot = root
+				break
+			}
+		}
+	}
+	if promptRoot == "" {
+		promptRoot = "ai"
+	}
 	g := genkit.Init(ctx,
 		genkit.WithPlugins(&googlegenai.GoogleAI{APIKey: apiKey}),
 		genkit.WithDefaultModel("googleai/gemini-2.5-flash"),
-		genkit.WithPromptDir("ai/prompts"),
+		genkit.WithPromptFS(os.DirFS(promptRoot)),
 	)
 	registerNomicEmbedder(g)
 	agentTools := tools.RegisterAll(g)
@@ -61,10 +83,10 @@ func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.Orchestrat
 	runners := map[string]flows.TaskRunner{
 		"design":  flows.ThemeFlowRunner(themeFlow),
 		"product": flows.ProductFlowRunner(productFlow),
-		"content": ragRunner, // контент (страницы/компоненты) пока через RAG/общий ответ
 		"general": ragRunner,
 	}
 	router := &flows.GenkitRouter{G: g}
+	createShopFlow = flows.DefineCreateShopFlow(g, nil) // tools (e.g. create_shop) can be added later
 	return flows.DefineOrchestratorFlow(g, router, runners, ragRunner), nil
 }
 
@@ -146,10 +168,11 @@ func StreamChat(w http.ResponseWriter, r *http.Request) {
 
 // StreamChatInternalBody — тело POST для internal stream (query, shop_id, history, image_ids).
 type StreamChatInternalBody struct {
-	Query    string     `json:"query"`
-	ShopID   string     `json:"shop_id,omitempty"`
-	History  []ChatTurn `json:"history,omitempty"`
-	ImageIDs []string   `json:"image_ids,omitempty"`
+	Query       string            `json:"query"`
+	ShopID      string            `json:"shop_id,omitempty"`
+	History     []ChatTurn        `json:"history,omitempty"`
+	ImageIDs    []string          `json:"image_ids,omitempty"`
+	PageContext *core.PageContext `json:"page_context,omitempty"`
 }
 
 // StreamChatInternal — raw SSE endpoint для вызова из chatbot. POST с JSON телом, ответ SSE.
@@ -212,11 +235,12 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 	}
 	imageParts := resolveImageParts(ctx, req.ImageIDs)
 	streamCh := orchestratorFlow.Stream(ctx, flows.OrchestratorInput{
-		Query:      req.Query,
-		ShopID:     req.ShopID,
-		History:    chatTurnsToMessages(req.History),
-		ImageParts: imageParts,
-		ImageIDs:   req.ImageIDs,
+		Query:       req.Query,
+		ShopID:      req.ShopID,
+		History:     chatTurnsToMessages(req.History),
+		ImageParts:  imageParts,
+		ImageIDs:    req.ImageIDs,
+		PageContext: req.PageContext,
 	})
 
 	tasksCompleted := 0
@@ -241,6 +265,86 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fmt.Fprintf(w, "event: done\ndata: {\"tasks_completed\":%d}\n\n", tasksCompleted)
+	flusher.Flush()
+}
+
+// StreamCreateShopBody — body for POST /ai/create-shop/stream (create shop via chat; no shop_id yet).
+type StreamCreateShopBody struct {
+	Query    string     `json:"query"`
+	History  []ChatTurn `json:"history,omitempty"`
+	ImageIDs []string   `json:"image_ids,omitempty"`
+}
+
+// StreamCreateShop — SSE endpoint for the create-shop chat. User describes the shop (and can attach images); AI assists and will create the shop once tools are wired.
+//
+//encore:api public raw method=POST path=/ai/create-shop/stream
+func StreamCreateShop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		fmt.Fprintf(w, "event: error\ndata: %s\n\n", jsonEscape("failed to read body"))
+		flusher.Flush()
+		return
+	}
+	var req StreamCreateShopBody
+	if err := json.Unmarshal(body, &req); err != nil {
+		fmt.Fprintf(w, "event: error\ndata: %s\n\n", jsonEscape("invalid json body"))
+		flusher.Flush()
+		return
+	}
+	if req.Query == "" {
+		fmt.Fprintf(w, "event: error\ndata: %s\n\n", jsonEscape("query is required"))
+		flusher.Flush()
+		return
+	}
+
+	if createShopFlow == nil {
+		fmt.Fprintf(w, "event: error\ndata: %s\n\n", jsonEscape("create-shop flow not initialized"))
+		flusher.Flush()
+		return
+	}
+
+	ctx := r.Context()
+	imageParts := resolveImageParts(ctx, req.ImageIDs)
+	streamCh := createShopFlow.Stream(ctx, flows.CreateShopFlowInput{
+		Query:      req.Query,
+		History:    chatTurnsToMessages(req.History),
+		ImageParts: imageParts,
+		ImageIDs:   req.ImageIDs,
+	})
+
+	for result, streamErr := range streamCh {
+		if streamErr != nil {
+			fmt.Fprintf(w, "event: error\ndata: %s\n\n", jsonEscape(streamErr.Error()))
+			flusher.Flush()
+			return
+		}
+		if result == nil {
+			continue
+		}
+		if result.Done {
+			// Later: if result.Output.ShopID != "" send it so frontend can redirect
+			break
+		}
+		chunkStr := fmt.Sprintf("%q", result.Stream)
+		fmt.Fprintf(w, "data: %s\n\n", chunkStr)
+		flusher.Flush()
+	}
+
+	fmt.Fprintf(w, "event: done\ndata: {}\n\n")
 	flusher.Flush()
 }
 

@@ -116,7 +116,7 @@ func parseRouterResponseFallback(jsonStr string, query string) *core.RoutingResu
 	if err := json.Unmarshal([]byte(jsonStr), &m); err != nil {
 		return nil
 	}
-	validAgents := map[string]bool{"design": true, "product": true, "content": true, "general": true}
+	validAgents := map[string]bool{"design": true, "product": true, "general": true}
 	var tasks []core.AgentTask
 	for k, v := range m {
 		if !validAgents[k] {

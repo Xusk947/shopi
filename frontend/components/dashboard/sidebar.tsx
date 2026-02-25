@@ -169,6 +169,12 @@ export function Sidebar() {
                                 onClick={() => router.push(`/${locale}/dashboard`)}
                             />
                             <SidebarItem
+                                icon={Store}
+                                label="Create with AI"
+                                active={pathname === `/${locale}/dashboard/create-shop`}
+                                onClick={() => router.push(`/${locale}/dashboard/create-shop`)}
+                            />
+                            <SidebarItem
                                 icon={Settings}
                                 label="Settings"
                                 onClick={() => { }}

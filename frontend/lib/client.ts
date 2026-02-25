@@ -222,6 +222,13 @@ export namespace ai {
         public async StreamChatInternal(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/internal/chat/stream`, body, options)
         }
+
+        /**
+         * StreamCreateShop — SSE endpoint for create-shop chat. POST with { query, history?, image_ids? }; no shop_id.
+         */
+        public async StreamCreateShop(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/ai/create-shop/stream`, body, options)
+        }
     }
 }
 

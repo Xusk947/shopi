@@ -81,11 +81,8 @@ func DefineShopRAGFlow(g *genkit.Genkit) ShopRAGFlow {
 						userParts = append(userParts, ai.NewDataPart(dataURI))
 					}
 				}
-				opts := []ai.GenerateOption{
-					ai.WithMessages(
-						ai.NewSystemTextMessage(systemText),
-					),
-					ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: 2048}),
+				messages := []*ai.Message{
+					ai.NewSystemTextMessage(systemText),
 				}
 				// Добавляем историю сообщений, если есть
 				for _, msg := range input.History {
@@ -97,10 +94,14 @@ func DefineShopRAGFlow(g *genkit.Genkit) ShopRAGFlow {
 					if imgParts := resolveHistoryImages(ctx, msg.ImageIDs); len(imgParts) > 0 {
 						parts = append(parts, imgParts...)
 					}
-					opts = append(opts, ai.WithMessages(ai.NewMessage(role, nil, parts...)))
+					messages = append(messages, ai.NewMessage(role, nil, parts...))
 				}
 				// Добавляем текущее сообщение пользователя с картинками
-				opts = append(opts, ai.WithMessages(ai.NewUserMessage(userParts...)))
+				messages = append(messages, ai.NewUserMessage(userParts...))
+				opts := []ai.GenerateOption{
+					ai.WithMessages(messages...),
+					ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: 2048}),
+				}
 				stream := genkit.GenerateStream(ctx, g, opts...)
 				for v, err := range stream {
 					if err != nil {
@@ -119,9 +120,9 @@ func DefineShopRAGFlow(g *genkit.Genkit) ShopRAGFlow {
 			if prompt == nil {
 				return ShopRAGFlowOutput{}, nil
 			}
-			
+
 			query := input.Query + pageCtxStr
-			
+
 			opts := []ai.PromptExecuteOption{
 				ai.WithInput(map[string]any{
 					"query":       query,
