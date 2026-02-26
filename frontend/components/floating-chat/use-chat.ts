@@ -369,6 +369,7 @@ export function useChat(shopId: string) {
 
     setInput('')
     setStreaming(true)
+    setThinking(true)
     if (typeof window !== 'undefined' && shopId) {
       window.dispatchEvent(new CustomEvent('chat-stream-start', { detail: { shopId } }))
     }
@@ -435,6 +436,11 @@ export function useChat(shopId: string) {
         }
 
         case WS_SERVER_EVENT.TOOL_START: {
+          setThinking(false)
+          if (thinkingTimeoutRef.current) {
+            clearTimeout(thinkingTimeoutRef.current)
+            thinkingTimeoutRef.current = null
+          }
           const p = env.payload as ToolStartPayload
           const name = p?.tool_name ?? ''
           const inputVal = p?.input

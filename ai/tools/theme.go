@@ -67,6 +67,13 @@ type ListGoogleFontsInput struct {
 	Limit int    `json:"limit,omitempty" jsonschema_description:"Optional max number of fonts to return (default 100, max 200)"`
 }
 
+// UpsertThemeTranslationInput — вход для upsert_theme_translation.
+type UpsertThemeTranslationInput struct {
+	Locale string `json:"locale" jsonschema_description:"Locale code (e.g. en, ru)"`
+	Key    string `json:"key" jsonschema_description:"Translation key (e.g. shop.cta or component.banner.title)"`
+	Value  string `json:"value" jsonschema_description:"Translated text for this locale"`
+}
+
 // Must mirror frontend FontPicker list for parity with manual UX.
 var googleFontsCatalog = []string{
 	"Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Raleway",
@@ -182,8 +189,8 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 		},
 	)
 
-	updateThemeComponent := genkit.DefineTool(g, "update_theme_component",
-		"Updates a theme component's MDX by key (e.g. shop/header). Requires component_key and mdx_body.",
+		updateThemeComponent := genkit.DefineTool(g, "update_theme_component",
+		"Creates or updates a theme component's MDX by key (e.g. shop/header). Use for both new and existing components. Requires component_key and mdx_body. Saves to the backend so the component persists after reload.",
 		func(tc *ai.ToolContext, in UpdateThemeComponentInput) (string, error) {
 			shopID := ShopIDFromContext(tc.Context)
 			if shopID == "" {
@@ -196,15 +203,20 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 			if err != nil {
 				return "", fmt.Errorf("get theme name: %w", err)
 			}
-			params := &shops.UpdateThemeComponentParams{ComponentKey: in.ComponentKey, MdxBody: in.MdxBody}
-			_, err = shops.UpdateThemeComponent(tc.Context, themeResp.ThemeName, params)
+			updateParams := &shops.UpdateThemeComponentParams{ComponentKey: in.ComponentKey, MdxBody: in.MdxBody}
+			_, err = shops.UpdateThemeComponent(tc.Context, themeResp.ThemeName, updateParams)
 			if err != nil {
 				if isNotFoundErr(err) {
-					return "Theme component not found. No changes applied. Try editing a page route via update_theme_page instead.", nil
+					addParams := &shops.AddThemeComponentParams{ComponentKey: in.ComponentKey, MdxBody: in.MdxBody}
+					_, addErr := shops.AddThemeComponent(tc.Context, themeResp.ThemeName, addParams)
+					if addErr != nil {
+						return "", fmt.Errorf("add theme component: %w", addErr)
+					}
+					return "Theme component created and saved successfully.", nil
 				}
 				return "", fmt.Errorf("update theme component: %w", err)
 			}
-			return "Theme component updated successfully.", nil
+			return "Theme component updated and saved successfully.", nil
 		},
 	)
 
@@ -234,15 +246,19 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 	)
 
 	// suggest_palette uses the same Genkit instance to generate LLM response
-	suggestPalette := genkit.DefineTool(g, "suggest_palette",
+		suggestPalette := genkit.DefineTool(g, "suggest_palette",
 		"Suggests 5 color hex codes for a theme. Input: description (e.g. minimal dark theme) or current_hexes to get complementary colors. Returns JSON array of 5 hex strings to use with update_theme.",
 		func(tc *ai.ToolContext, in SuggestPaletteInput) (string, error) {
-			prompt := "Suggest exactly 5 color hex codes (e.g. #111111, #ffffff) for a storefront theme. "
+			prompt := "Suggest exactly 5 color hex codes for a storefront theme that looks premium, not cheap. " +
+				"Rules: (1) Use muted, complex shades—no pure RGB (e.g. wine/terracotta instead of red, deep indigo instead of pure blue, ivory instead of #ffffff). " +
+				"(2) Prefer monochrome (one hue + shades), or achromatic + one accent, or analogous (neighboring hues). " +
+				"(3) Follow 60-30-10: ~60% neutral background, ~30% secondary, ~10% accent for CTAs only. " +
+				"(4) Colors should feel calm and allow breathing space. "
 			if in.Description != "" {
 				prompt += "Style: " + in.Description + ". "
 			}
 			if len(in.CurrentHex) > 0 {
-				prompt += "Current colors: " + strings.Join(in.CurrentHex, ", ") + ". Suggest complementary or improved palette. "
+				prompt += "Current colors: " + strings.Join(in.CurrentHex, ", ") + ". Suggest complementary or improved palette (keep muted/premium). "
 			}
 			prompt += "Reply with only a JSON array of 5 strings, e.g. [\"#hex1\", \"#hex2\", \"#hex3\", \"#hex4\", \"#hex5\"]."
 			// Лимит 1024: у моделей с «мышлением» (thoughts) часть токенов уходит на reasoning;
@@ -286,6 +302,29 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 		},
 	)
 
+	upsertThemeTranslation := genkit.DefineTool(g, "upsert_theme_translation",
+		"Adds or updates one translation for the shop's theme. Use when you add new user-visible text in MDX: first use t('key') in the component, then call this for each locale (e.g. en and ru) with the same key. Required: locale, key, value.",
+		func(tc *ai.ToolContext, in UpsertThemeTranslationInput) (string, error) {
+			shopID := ShopIDFromContext(tc.Context)
+			if shopID == "" {
+				return "", fmt.Errorf("shop_id is required in context")
+			}
+			if in.Locale == "" || in.Key == "" {
+				return "", fmt.Errorf("locale and key are required")
+			}
+			themeResp, err := shops.GetShopThemeName(tc.Context, shopID)
+			if err != nil {
+				return "", fmt.Errorf("get theme name: %w", err)
+			}
+			params := &shops.UpsertThemeTranslationParams{Key: in.Key, Value: in.Value}
+			_, err = shops.UpsertThemeTranslation(tc.Context, themeResp.ThemeName, in.Locale, params)
+			if err != nil {
+				return "", fmt.Errorf("upsert theme translation: %w", err)
+			}
+			return fmt.Sprintf("Translation %q for locale %q saved.", in.Key, in.Locale), nil
+		},
+	)
+
 	return []ai.ToolRef{
 		updateTheme,
 		updateThemePage,
@@ -294,5 +333,6 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 		getThemeComponent,
 		suggestPalette,
 		listGoogleFonts,
+		upsertThemeTranslation,
 	}
 }

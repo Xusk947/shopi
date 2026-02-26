@@ -95,8 +95,12 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 		ImageIDs:    imageIDs,
 		PageContext: p.PageContext,
 	}
+	// Use a context that is not canceled when the WebSocket is closed, so that AI and tool
+	// calls (e.g. create_product_variant) complete even if the client disconnects mid-stream.
+	// Otherwise we get "context canceled" in products service and the response is cut off.
+	reqCtx := context.WithoutCancel(ctx)
 	bodyBytes, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, streamURL, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, streamURL, bytes.NewReader(bodyBytes))
 	if err != nil {
 		_ = writeWSEnvelope(conn, ctx, EnvelopeError("failed to create request: "+err.Error()))
 		return
@@ -189,11 +193,10 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 	if err := scanner.Err(); err != nil {
 		msg := "Соединение с ИИ оборвалось. Попробуйте отправить сообщение ещё раз."
 		if fullText.Len() > 0 || len(toolCalls) > 0 {
-			// Partial response — save it so user doesn't lose context
+			// Partial response — save it so user doesn't lose context (tool blocks stay visible)
 			assistantContent := fullText.String()
-			if assistantContent == "" {
-				assistantContent = "(ответ оборвался)"
-			}
+			// Don't save "(ответ оборвался)" as message text — error is already in the error envelope;
+			// empty content shows only tool cards without a redundant bubble.
 			_, _, _ = s.AddMessage(ctx, p.ChatID, "assistant", assistantContent, nil, toolCalls)
 			msg = "Ответ оборвался до конца. Часть ответа сохранена. Попробуйте отправить снова."
 		}

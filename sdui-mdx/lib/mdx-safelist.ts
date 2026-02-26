@@ -44,6 +44,16 @@ const _productCard = [
   'inline-flex items-center justify-center rounded-full border-2 border-transparent hover:border-muted-foreground/50 shrink-0 transition-colors focus:outline-none focus:ring-2 focus:ring-primary',
   'inline-flex items-center justify-center rounded-full border-2 border-foreground ring-2 ring-foreground/30 shrink-0 transition-colors focus:outline-none focus:ring-2 focus:ring-primary',
   'flex items-center justify-between pt-2',
+  'flex items-center gap-1 shrink-0',
+  'min-w-[1.5rem] text-center text-sm tabular-nums',
+].join(' ')
+
+// ─── shop/product-card-add-to-cart ───────────────────────────────────────────
+const _productCardAddToCart = [
+  'shrink-0',
+  'flex items-center gap-1 shrink-0',
+  'h-9 w-9',
+  'min-w-[1.5rem] text-center text-sm tabular-nums',
 ].join(' ')
 
 // ─── product/image ───────────────────────────────────────────────────────────
@@ -102,7 +112,15 @@ const _addToCartBlock = [
 
 // ─── Pages ───────────────────────────────────────────────────────────────────
 const _pages = [
-  // shop-page (/) and products-page (/products)
+  // landing (/) and products-page (/products)
+  'flex-1 flex flex-col',
+  'container mx-auto px-4 py-16 sm:py-24 text-center max-w-2xl',
+  'text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-4',
+  'text-muted-foreground text-lg mb-8',
+  'font-medium',
+  'border-t border-border/50',
+  'text-xl font-semibold text-foreground mb-3',
+  'text-muted-foreground text-base leading-relaxed',
   'container mx-auto px-4 py-8 flex-1',
   'text-lg font-medium mb-4',
   'text-muted-foreground py-8 text-center',
@@ -127,7 +145,7 @@ const _pages = [
 // Export a single string so the scanner picks up every token.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const _mdxSafelist = [
-  _layout, _header, _footer, _productCard, _productImage, _productImageV2,
+  _layout, _header, _footer, _productCard, _productCardAddToCart, _productImage, _productImageV2,
   _productDetails, _productTitle, _productVendor, _productPrice, _productPriceV2,
   _productDescription, _productMeta, _addToCartBlock, _pages,
 ].join(' ')

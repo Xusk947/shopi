@@ -199,11 +199,20 @@ func (s *Service) importThemeInternal(ctx context.Context, params *ImportThemePa
 	return s.getThemeByID(ctx, themeID)
 }
 
-// EnsureDefaultThemes ensures that built-in themes (like "nike") are imported
-// from the MDX files on disk. It is safe to call on each request; it will
-// upsert the theme and replace its pages/components.
+// EnsureDefaultThemes ensures that built-in themes (like "nike") exist. It only
+// imports from disk when the theme is missing (first-time bootstrap). If the
+// theme already exists (e.g. after bot or user edits), it is left unchanged so
+// that edits are not overwritten on every ListThemes call.
 func (s *Service) EnsureDefaultThemes(ctx context.Context) error {
-	return s.importNikeFromDisk(ctx)
+	_, err := s.themeIDByName(ctx, "nike")
+	if err == nil {
+		return nil // theme already exists, do not overwrite
+	}
+	var e *errs.Error
+	if errors.As(err, &e) && e.Code == errs.NotFound {
+		return s.importNikeFromDisk(ctx)
+	}
+	return err
 }
 
 // importNikeFromDisk mirrors scripts/import-theme-nike.js in Go so that the
@@ -221,6 +230,7 @@ func (s *Service) importNikeFromDisk(ctx context.Context) error {
 	if entries, err := os.ReadDir(pagesDir); err == nil {
 		routeByFile := map[string]string{
 			"index":    "/",
+			"landing":  "/landing",
 			"cart":     "/cart",
 			"products": "/products",
 			"product":  "/products/:id",

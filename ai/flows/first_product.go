@@ -48,7 +48,7 @@ func DefineFirstProductFlow(g *genkit.Genkit) FirstProductFlow {
 					HasAttachedImage:      input.HasAttachedImage,
 					ShopName:              input.ShopName,
 				}),
-				ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: 512}),
+				ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: 1024}),
 			)
 			if err != nil {
 				return FirstProductOutput{}, err

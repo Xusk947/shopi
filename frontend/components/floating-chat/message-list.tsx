@@ -7,6 +7,11 @@ import { AssistantMessage } from './assistant-message'
 import { extractPlanFromContent } from './chat-blocks'
 import type { StoredChat, ToolCall } from './types'
 
+export type RenderAssistantContentFn = (
+  content: string,
+  opts?: { isStreaming?: boolean }
+) => React.ReactNode
+
 interface MessageListProps {
   activeChat: StoredChat | null
   hasChats: boolean
@@ -14,10 +19,12 @@ interface MessageListProps {
   thinking: boolean
   streamingContent: string
   streamingToolCalls?: ToolCall[]
+  /** When set, used to render assistant messages (and streaming) instead of default plan+tools+text. */
+  renderAssistantContent?: RenderAssistantContentFn
 }
 
 export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
-  ({ activeChat, hasChats, streaming, thinking, streamingContent, streamingToolCalls = [] }, ref) => {
+  ({ activeChat, hasChats, streaming, thinking, streamingContent, streamingToolCalls = [], renderAssistantContent }, ref) => {
     const { plan: streamingPlan, content: streamingText } = extractPlanFromContent(streamingContent)
     return (
       <div ref={ref} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
@@ -58,6 +65,8 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
                         </span>
                       ) : null}
                     </div>
+                  ) : renderAssistantContent ? (
+                    renderAssistantContent(m.content || '', { isStreaming: false })
                   ) : (
                     (() => {
                       const { plan, content } = m.plan
@@ -95,12 +104,16 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
           )}
           {streaming && (streamingContent || streamingToolCalls.length > 0) && (
             <div className="mr-auto max-w-[95%] rounded-2xl bg-muted/50 px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
-              <AssistantMessage
-                plan={streamingPlan}
-                content={streamingText}
-                toolCalls={streamingToolCalls.length ? streamingToolCalls : undefined}
-                className="text-foreground"
-              />
+              {renderAssistantContent ? (
+                renderAssistantContent(streamingContent, { isStreaming: true })
+              ) : (
+                <AssistantMessage
+                  plan={streamingPlan}
+                  content={streamingText}
+                  toolCalls={streamingToolCalls.length ? streamingToolCalls : undefined}
+                  className="text-foreground"
+                />
+              )}
             </div>
           )}
         </div>

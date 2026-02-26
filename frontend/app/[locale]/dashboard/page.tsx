@@ -107,7 +107,7 @@ export default function DashboardPage() {
           size="lg"
           variant="outline"
           className="w-full mb-3"
-          onClick={() => router.push(`/${locale}/dashboard/create-shop`)}
+          onClick={() => router.push(`/${locale}/create-shop`)}
         >
           Create with AI (chat + photos)
         </Button>

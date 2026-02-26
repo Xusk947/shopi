@@ -91,7 +91,11 @@ export function EditorBridge () {
       overlay.style.background = `rgba(${color}, 0.05)`
       overlay.style.boxShadow = `0 0 0 1px rgba(${color}, 0.25)`
       label.style.background = `rgb(${color})`
-      label.textContent = isPage ? 'page content' : key
+      // e.g. "page:/:hero" → "page / hero", "page:/" → "page content"
+      const match = key.match(/^page:([^:]+)(?::(.+))?$/)
+      label.textContent = isPage
+        ? (match && match[2] ? `page / ${match[2]}` : 'page content')
+        : key
       // overlay is position:fixed → coordinates must be viewport-relative.
       // getBoundingClientRect() already returns viewport-relative values, so no scrollY offset.
       overlay.style.left = `${rect.left - 2}px`

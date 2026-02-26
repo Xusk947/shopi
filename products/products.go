@@ -14,14 +14,15 @@ import (
 )
 
 type CreateProductParams struct {
-	ShopID      string   `json:"shop_id"`
-	Title       string   `json:"title"`
-	Description *string  `json:"description"`
-	Slug        *string  `json:"slug"`
-	Vendor      *string  `json:"vendor"`
-	ProductType *string  `json:"product_type"`
-	Tags        []string `json:"tags"`
-	ImageIDs    []string `json:"image_ids"`
+	ShopID      string         `json:"shop_id"`
+	Title       string         `json:"title"`
+	Description *string        `json:"description"`
+	Slug        *string        `json:"slug"`
+	Vendor      *string        `json:"vendor"`
+	ProductType *string        `json:"product_type"`
+	Tags        []string       `json:"tags"`
+	ImageIDs    []string       `json:"image_ids"`
+	Status      *ProductStatus `json:"status"` // draft (default) or active; active makes product visible in store
 }
 
 type CreateProductResponse struct {
@@ -54,18 +55,25 @@ func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams
 	}
 
 	now := time.Now()
+	status := StatusDraft
+	if params.Status != nil {
+		status = *params.Status
+	}
 	product := &Product{
 		ID:          productID.String(),
 		ShopID:      params.ShopID,
 		Title:       params.Title,
 		Description: params.Description,
 		Slug:        finalSlug,
-		Status:      StatusDraft,
+		Status:      status,
 		Vendor:      params.Vendor,
 		ProductType: params.ProductType,
 		Tags:        params.Tags,
 		CreatedAt:   now,
 		UpdatedAt:   now,
+	}
+	if status == StatusActive {
+		product.PublishedAt = &now
 	}
 
 	tx, err := s.db.Begin(ctx)
@@ -75,9 +83,9 @@ func (s *Service) CreateProduct(ctx context.Context, params *CreateProductParams
 	defer tx.Rollback()
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO products (id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-	`, product.ID, product.ShopID, product.Title, product.Description, product.Slug, product.Status, product.Vendor, product.ProductType, product.Tags, product.CreatedAt, product.UpdatedAt)
+		INSERT INTO products (id, shop_id, title, description, slug, status, vendor, product_type, tags, created_at, updated_at, published_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+	`, product.ID, product.ShopID, product.Title, product.Description, product.Slug, product.Status, product.Vendor, product.ProductType, product.Tags, product.CreatedAt, product.UpdatedAt, product.PublishedAt)
 
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to insert product")

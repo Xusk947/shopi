@@ -30,7 +30,6 @@ interface TeamSwitcherProps {
     allShops: Shop[]
     isLoading?: boolean
     locale: string
-    onCreateClick: () => void
 }
 
 export function TeamSwitcher({
@@ -38,7 +37,6 @@ export function TeamSwitcher({
     allShops,
     isLoading,
     locale,
-    onCreateClick,
 }: TeamSwitcherProps) {
     const router = useRouter()
     const [open, setOpen] = React.useState(false)
@@ -112,7 +110,7 @@ export function TeamSwitcher({
                             <CommandItem
                                 onSelect={() => {
                                     setOpen(false)
-                                    onCreateClick()
+                                    router.push(`/${locale}/create-shop`)
                                 }}
                             >
                                 <Plus className="mr-2 h-4 w-4" />

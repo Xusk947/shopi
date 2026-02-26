@@ -1,17 +1,11 @@
 "use client"
 
-import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Store, Settings, User, LogOut, Package, ExternalLink, Palette } from "lucide-react"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { useRouter, usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
 import type { shops } from "@/lib/client"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
-import Client, { Local } from "@/lib/client"
 import { TeamSwitcher } from "./team-switcher"
 import { useShopData } from "@/hooks/use-shop-data"
 
@@ -22,39 +16,6 @@ export function Sidebar() {
     const router = useRouter()
     const pathname = usePathname()
     const t = useTranslations("Dashboard")
-    const [isCreateOpen, setIsCreateOpen] = useState(false)
-    const [createName, setCreateName] = useState("")
-    const [creating, setCreating] = useState(false)
-
-    const encoreClient = new Client(Local, {
-        auth: () => session?.session.token || ""
-    })
-
-    const handleCreateShop = async () => {
-        if (!createName.trim()) return
-        setCreating(true)
-        try {
-            const response = await encoreClient.shops.CreateShop({
-                name: createName.trim(),
-                description: "",
-                slug: "",
-                logo_url: ""
-            })
-            toast.success(t("toast.createSuccess"))
-            setIsCreateOpen(false)
-            setCreateName("")
-            router.push(`/${locale}/dashboard/${response.shop.id}`)
-        } catch {
-            toast.error(t("toast.createError"))
-        } finally {
-            setCreating(false)
-        }
-    }
-
-    const handleCreateOpenChange = (open: boolean) => {
-        setIsCreateOpen(open)
-        if (!open) setCreateName("")
-    }
 
     const isActive = (path: string) => pathname?.includes(path)
 
@@ -77,45 +38,12 @@ export function Sidebar() {
 
     return (
         <div className="w-[240px] h-screen bg-background flex flex-col fixed left-0 top-0 z-30 transition-all duration-300">
-            <Dialog open={isCreateOpen} onOpenChange={handleCreateOpenChange}>
-                <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <DialogTitle>{t("createDialog.title")}</DialogTitle>
-                        <DialogDescription>{t("createDialog.description")}</DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="sidebar-create-name" className="text-right sr-only">
-                                {t("createDialog.nameLabel")}
-                            </Label>
-                            <Input
-                                id="sidebar-create-name"
-                                placeholder={t("createDialog.namePlaceholder")}
-                                value={createName}
-                                onChange={(e) => setCreateName(e.target.value)}
-                                onKeyDown={(e) => e.key === "Enter" && handleCreateShop()}
-                                autoFocus
-                                className="col-span-3"
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            onClick={handleCreateShop}
-                            disabled={!createName.trim() || creating}
-                        >
-                            {creating ? t("createDialog.createButton") + "…" : t("createDialog.createButton")}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
             <div className="p-3">
                 <TeamSwitcher
                     activeShop={activeShop}
                     allShops={allShops}
                     isLoading={loading}
                     locale={locale}
-                    onCreateClick={() => setIsCreateOpen(true)}
                 />
 
                 {/* Navigation Items */}
@@ -171,8 +99,8 @@ export function Sidebar() {
                             <SidebarItem
                                 icon={Store}
                                 label="Create with AI"
-                                active={pathname === `/${locale}/dashboard/create-shop`}
-                                onClick={() => router.push(`/${locale}/dashboard/create-shop`)}
+                                active={pathname === `/${locale}/create-shop`}
+                                onClick={() => router.push(`/${locale}/create-shop`)}
                             />
                             <SidebarItem
                                 icon={Settings}

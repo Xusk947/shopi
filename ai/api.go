@@ -247,8 +247,12 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 	// Sink for tool_start/tool_result so chatbot can forward them to the client
 	sink := &streamToolSink{w: w, flusher: flusher}
 	ctx = core.WithToolSink(ctx, sink)
+	// Run the flow with a context that is not canceled when the HTTP request is (e.g. client
+	// disconnect or server read timeout). Otherwise tool calls like create_product_variant get
+	// "context canceled" and the response is cut off.
+	flowCtx := context.WithoutCancel(ctx)
 	imageParts := resolveImageParts(ctx, req.ImageIDs)
-	streamCh := orchestratorFlow.Stream(ctx, flows.OrchestratorInput{
+	streamCh := orchestratorFlow.Stream(flowCtx, flows.OrchestratorInput{
 		Query:       req.Query,
 		ShopID:      req.ShopID,
 		History:     chatTurnsToMessages(req.History),
@@ -340,6 +344,7 @@ func StreamCreateShop(w http.ResponseWriter, r *http.Request) {
 		ImageIDs:   req.ImageIDs,
 	})
 
+	var doneOutput *flows.CreateShopFlowOutput
 	for result, streamErr := range streamCh {
 		if streamErr != nil {
 			fmt.Fprintf(w, "event: error\ndata: %s\n\n", jsonEscape(streamErr.Error()))
@@ -350,7 +355,7 @@ func StreamCreateShop(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if result.Done {
-			// Later: if result.Output.ShopID != "" send it so frontend can redirect
+			doneOutput = &result.Output
 			break
 		}
 		chunkStr := fmt.Sprintf("%q", result.Stream)
@@ -358,7 +363,15 @@ func StreamCreateShop(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	fmt.Fprintf(w, "event: done\ndata: {}\n\n")
+	donePayload := map[string]string{}
+	if doneOutput != nil && doneOutput.ShopID != "" {
+		donePayload["shop_id"] = doneOutput.ShopID
+		if doneOutput.Name != "" {
+			donePayload["name"] = doneOutput.Name
+		}
+	}
+	doneJSON, _ := json.Marshal(donePayload)
+	fmt.Fprintf(w, "event: done\ndata: %s\n\n", doneJSON)
 	flusher.Flush()
 }
 

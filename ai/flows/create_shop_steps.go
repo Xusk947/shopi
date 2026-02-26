@@ -48,9 +48,12 @@ type ShopFontsOutput struct {
 type FirstProductOutput struct {
 	Step         string `json:"step"`
 	FirstProduct struct {
-		Create           bool   `json:"create"`
-		Title            string `json:"title,omitempty"`
-		Description      string `json:"description,omitempty"`
-		UseAttachedImage bool   `json:"use_attached_image,omitempty"`
+		Create           bool     `json:"create"`
+		Title            string   `json:"title,omitempty"`
+		Description      string   `json:"description,omitempty"`
+		UseAttachedImage bool     `json:"use_attached_image,omitempty"`
+		ProductType      string   `json:"product_type,omitempty"`
+		Vendor           string   `json:"vendor,omitempty"`
+		Price            *float64 `json:"price,omitempty"` // default variant price so product is sellable
 	} `json:"first_product"`
 }

@@ -48,7 +48,9 @@ import {
   ProductCardTitle,
   ProductCardDescription,
   ProductCardPrice,
-  ProductCardViewButton
+  ProductCardViewButton,
+  ProductCardAddToCart,
+  ProductCardAddToCartLabel
 } from '@/components/product-card-context'
 import { ClientBoundary } from '@/components/client-boundary'
 import {
@@ -61,6 +63,7 @@ import {
   CartBuyButton,
   CartLink
 } from '@/components/cart-page'
+import { ThemeEditorPageProvider, ThemeEditorSection } from '@/components/theme-editor-section'
 
 const baseMdxComponents = {
   Button,
@@ -75,6 +78,7 @@ const baseComponentsForFragments = {
   ...baseMdxComponents,
   Link,
   ClientBoundary,
+  Section: ThemeEditorSection,
   ProductCardProvider,
   ProductCardImage,
   ProductCardDots,
@@ -86,6 +90,8 @@ const baseComponentsForFragments = {
   ProductCardDescription,
   ProductCardPrice,
   ProductCardViewButton,
+  ProductCardAddToCart,
+  ProductCardAddToCartLabel,
   Card,
   CardHeader,
   CardTitle,
@@ -182,15 +188,19 @@ export async function buildMdxComponents (
   const ShopLayoutFragment = fragmentComponents.ShopLayout
   const wrappedShopLayout = ShopLayoutFragment
     ? async (props: Record<string, unknown>) => {
-        // In editor mode, wrap children in a page-level marker so that plain HTML
-        // elements (e.g. "← Back to products") inside the layout highlight as
-        // "page content" rather than the entire shop/layout component.
+        // In editor mode, wrap children so they can be selected. Provider lets
+        // <Section editorKey="..."> inside the page form selectable blocks (page:/:hero, etc.);
+        // the outer div is the fallback "page content" when no Section is used.
         const pageKey = `page:${currentPath ?? '/'}`
         const children = editorMode && props.children != null
           ? React.createElement(
-              'div',
-              { 'data-theme-editor-key': pageKey, style: { display: 'contents' } },
-              props.children as React.ReactNode
+              ThemeEditorPageProvider,
+              { value: pageKey },
+              React.createElement(
+                'div',
+                { 'data-theme-editor-key': pageKey, style: { display: 'contents' } },
+                props.children as React.ReactNode
+              )
             )
           : props.children
 

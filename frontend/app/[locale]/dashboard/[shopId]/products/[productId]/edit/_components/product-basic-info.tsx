@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 interface ProductBasicInfoProps {
   formData: {
     title: string
+    slug: string
     description: string
     vendor: string
     product_type: string
@@ -31,6 +32,20 @@ export function ProductBasicInfo({ formData, onChange }: ProductBasicInfoProps) 
               placeholder="Product title"
               autoFocus
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="slug">URL handle (slug)</Label>
+            <Input
+              id="slug"
+              value={formData.slug}
+              onChange={(e) => onChange("slug", e.target.value)}
+              placeholder="product-url-handle"
+              className="font-mono text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              Used in the product page URL. Only letters, numbers, and hyphens. Leave empty to auto-generate from title.
+            </p>
           </div>
 
           <div className="space-y-2">

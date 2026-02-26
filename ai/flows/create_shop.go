@@ -2,6 +2,7 @@ package flows
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"encore.app/ai/core"
@@ -85,6 +86,7 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 			if nameOut.Slug == "" {
 				nameOut.Slug = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(nameOut.Name), " ", "-"))
 			}
+			send(CodeStatusPickingName + `|{"shopName":"` + nameOut.Name + `"}`)
 
 			// Create shop via Encore API
 			send(CodeStatusCreatingShop)
@@ -113,6 +115,17 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 					break
 				}
 			}
+			
+			// Send palette details
+			if paletteOut.Palette.Primary != "" {
+				colors := []string{}
+				if paletteOut.Palette.Primary != "" { colors = append(colors, `"`+paletteOut.Palette.Primary+`"`) }
+				if paletteOut.Palette.Background != "" { colors = append(colors, `"`+paletteOut.Palette.Background+`"`) }
+				if paletteOut.Palette.Accent != "" { colors = append(colors, `"`+paletteOut.Palette.Accent+`"`) }
+				if paletteOut.Palette.Foreground != "" { colors = append(colors, `"`+paletteOut.Palette.Foreground+`"`) }
+				if paletteOut.Palette.Secondary != "" { colors = append(colors, `"`+paletteOut.Palette.Secondary+`"`) }
+				send(CodeStatusPickingPalette + `|{"palette":[` + strings.Join(colors, ",") + `]}`)
+			}
 
 			// Step 4: shop-fonts
 			send(CodeStatusPickingFonts)
@@ -134,6 +147,7 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 			if fontsOut.Fonts.Body == "" {
 				fontsOut.Fonts.Body = "Inter"
 			}
+			send(CodeStatusPickingFonts + `|{"fonts":{"heading":"` + fontsOut.Fonts.Heading + `","body":"` + fontsOut.Fonts.Body + `"}}`)
 
 			// theme-edit: apply palette + fonts
 			if paletteOut.Palette.Primary != "" || paletteOut.Palette.Background != "" || fontsOut.Fonts.Heading != "" {
@@ -184,9 +198,11 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 
 			if firstOut.FirstProduct.Create && firstOut.FirstProduct.Title != "" {
 				send(CodeStatusAddingFirstProduct)
+				statusActive := products.StatusActive
 				params := &products.CreateProductParams{
 					ShopID: shopID,
 					Title:  firstOut.FirstProduct.Title,
+					Status: &statusActive, // first product visible in store immediately
 				}
 				if firstOut.FirstProduct.Description != "" {
 					params.Description = &firstOut.FirstProduct.Description
@@ -194,11 +210,36 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 				if firstOut.FirstProduct.UseAttachedImage && len(input.ImageIDs) > 0 {
 					params.ImageIDs = input.ImageIDs
 				}
-				_, err = products.CreateProduct(ctx, params)
+				if firstOut.FirstProduct.ProductType != "" {
+					params.ProductType = &firstOut.FirstProduct.ProductType
+				}
+				if firstOut.FirstProduct.Vendor != "" {
+					params.Vendor = &firstOut.FirstProduct.Vendor
+				}
+				resp, err := products.CreateProduct(ctx, params)
 				if err != nil {
 					send(CodeErrorCreateProduct)
 				} else {
-					send(CodeStatusFirstProductAdded)
+					// Create default variant with price so the product is sellable
+					priceStr := ""
+					if firstOut.FirstProduct.Price != nil && resp != nil && resp.Product != nil {
+						_, _ = products.CreateVariant(ctx, resp.Product.ID, &products.CreateVariantParams{
+							ProductID: resp.Product.ID,
+							Title:     "Default",
+							Price:     firstOut.FirstProduct.Price,
+						})
+						priceStr = fmt.Sprintf("%.2f", *firstOut.FirstProduct.Price)
+					}
+					
+					// Send product detail
+					imgUrl := ""
+					if len(params.ImageIDs) > 0 {
+						imgUrl = "/cdn/" + params.ImageIDs[0]
+					}
+					
+					// Escape title for JSON
+					escapedTitle := strings.ReplaceAll(firstOut.FirstProduct.Title, `"`, `\"`)
+					send(CodeStatusFirstProductAdded + `|{"product":{"title":"` + escapedTitle + `","price":"` + priceStr + `","imageUrl":"` + imgUrl + `"}}`)
 				}
 			}
 

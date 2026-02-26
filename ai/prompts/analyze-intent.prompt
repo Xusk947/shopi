@@ -13,12 +13,12 @@ You are the first step of the shop creation flow. From the user message, extract
 Output schema (output this only):
 {"step": "analyze-intent", "intent": {"niche": "...", "style": "...", "color_preferences": "...", "font_preferences": "...", "has_first_product": false, "has_attached_image": false}}
 
-- niche: store niche (e.g. flowers, electronics, clothing)
+- niche: store niche (e.g. flowers, electronics, clothing, handmade)
 - style: visual style (e.g. minimal, vintage, bright)
 - color_preferences: any color wishes (e.g. blue, pastel)
 - font_preferences: any font wishes (e.g. modern, serif)
-- has_first_product: true if user wants to add a first product now
-- has_attached_image: true if user attached image(s) (set from has_images input)
+- has_first_product: true if the user wants to add a first product now. Set true when: they say they want to sell something, or describe a product, or uploaded an image of a product they want to list. Goal: we create a shop to sell what they showed or asked for.
+- has_attached_image: set from has_images input (user attached image(s))
 {{role "user"}}
 User message: {{query}}
 Has attached images: {{has_images}}

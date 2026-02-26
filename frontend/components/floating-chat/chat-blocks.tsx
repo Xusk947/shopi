@@ -5,6 +5,21 @@ import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
 import type { ToolCall } from './types'
 
+import { getApiBase } from '@/lib/chat-ws'
+import {
+  Search,
+  Type,
+  Store,
+  Palette,
+  Type as FontIcon,
+  Brush,
+  Package,
+  CheckCircle2,
+  Check,
+  XCircle,
+  LucideIcon
+} from 'lucide-react'
+
 /** Extract optional "Plan" section from assistant text for block UI. */
 export function extractPlanFromContent(full: string): { plan?: string; content: string } {
   const trimmed = full.trim()
@@ -340,6 +355,257 @@ export function ToolCallBlock({
           )}
         </details>
       )}
+    </div>
+  )
+}
+
+// —— Create-shop stream: outline minimalism, primary only ——
+const CREATE_SHOP_STATUS_CONFIG: Record<string, { icon: LucideIcon; label: string }> = {
+  'create_shop.status.analyzing': { icon: Search, label: 'Анализ' },
+  'create_shop.status.picking_name': { icon: Type, label: 'Имя магазина' },
+  'create_shop.status.creating_shop': { icon: Store, label: 'Создание магазина' },
+  'create_shop.status.picking_palette': { icon: Palette, label: 'Палитра' },
+  'create_shop.status.picking_fonts': { icon: FontIcon, label: 'Шрифты' },
+  'create_shop.status.theme_applied': { icon: Brush, label: 'Тема применена' },
+  'create_shop.status.adding_first_product': { icon: Package, label: 'Первый товар' },
+  'create_shop.status.first_product_added': { icon: CheckCircle2, label: 'Товар добавлен' },
+  'create_shop.done': { icon: Check, label: 'Готово' },
+  'create_shop.error.create_shop': { icon: XCircle, label: 'Ошибка создания' },
+  'create_shop.error.theme': { icon: XCircle, label: 'Ошибка темы' },
+  'create_shop.error.create_product': { icon: XCircle, label: 'Ошибка товара' },
+}
+
+export type CreateShopStepDetail = {
+  shopName?: string
+  palette?: string[]
+  fonts?: { heading?: string; body?: string }
+  product?: { title: string; price?: string; imageUrl?: string }
+  createdShopId?: string | null
+  locale?: string
+}
+
+/** Parse create-shop stream content into status blocks and remaining text. */
+export function parseCreateShopContent(content: string): {
+  statusBlocks: { code: string; detail?: CreateShopStepDetail }[]
+  remainingContent: string
+} {
+  const trimmed = content.trim()
+  if (!trimmed) return { statusBlocks: [], remainingContent: '' }
+  const lines = trimmed.split(/\r?\n/)
+  
+  const statusBlocksMap = new Map<string, { code: string; detail?: CreateShopStepDetail }>()
+  const otherLines: string[] = []
+  
+  for (const line of lines) {
+    const text = line.trim()
+    if (!text) continue
+    
+    const match = text.match(/^(create_shop\.(?:status\.|error\.)?[\w.]+)(?:\|(.*))?$/)
+    if (match) {
+      const baseCode = match[1]
+      const detailStr = match[2]
+      
+      const existing = statusBlocksMap.get(baseCode) || { code: baseCode }
+      if (detailStr) {
+        try {
+          existing.detail = { ...existing.detail, ...JSON.parse(detailStr) }
+        } catch {
+          // ignore invalid json
+        }
+      }
+      statusBlocksMap.set(baseCode, existing)
+    } else {
+      otherLines.push(line)
+    }
+  }
+  
+  const remainingContent = otherLines.join('\n').trim()
+  return { statusBlocks: Array.from(statusBlocksMap.values()), remainingContent }
+}
+
+const outlineBlockClass =
+  'rounded-2xl border border-border/50 bg-muted/30 px-4 py-3 text-sm shadow-sm'
+
+function CreateShopStepDetailView({
+  code,
+  detail,
+}: {
+  code: string
+  detail?: CreateShopStepDetail | null
+}) {
+  if (!detail) return null
+  
+  if (code === 'create_shop.done') {
+    return (
+      <div className="mt-4 flex flex-col gap-3 pt-3 border-t border-border/50 w-full">
+        <p className="text-muted-foreground text-sm">
+          {detail.shopName ? `Магазин «${detail.shopName}» создан.` : 'Магазин создан.'}
+        </p>
+        {detail.createdShopId && detail.locale && (
+          <a
+            href={`/${detail.locale}/dashboard/${detail.createdShopId}`}
+            className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors w-fit"
+          >
+            Перейти в магазин
+          </a>
+        )}
+      </div>
+    )
+  }
+  
+  if (detail.shopName && code === 'create_shop.status.picking_name') {
+    return (
+      <div className="mt-2 text-xs text-muted-foreground pt-2">
+        Имя: <span className="font-medium text-foreground">«{detail.shopName}»</span>
+      </div>
+    )
+  }
+  
+  if (detail.palette && detail.palette.length > 0 && code === 'create_shop.status.picking_palette') {
+    return (
+      <div className="mt-2 flex flex-wrap gap-2 pt-2">
+        {detail.palette.slice(0, 6).map((hex, i) => (
+          <div key={i} className="flex items-center gap-1.5 bg-background border border-border/50 rounded-full pl-1 pr-2 py-1">
+            <span
+              className="h-4 w-4 rounded-full border border-border/50 shrink-0"
+              style={{ backgroundColor: hex }}
+              title={hex}
+            />
+            <span className="text-[10px] font-mono text-muted-foreground uppercase">{hex}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  
+  if (detail.fonts && code === 'create_shop.status.picking_fonts') {
+    return (
+      <div className="mt-2 flex flex-wrap gap-3 pt-2 text-xs">
+        {detail.fonts.heading && (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Заголовки</span>
+            <span className="font-medium text-foreground bg-background border border-border/50 rounded-lg px-2 py-1">{detail.fonts.heading}</span>
+          </div>
+        )}
+        {detail.fonts.body && (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Текст</span>
+            <span className="font-medium text-foreground bg-background border border-border/50 rounded-lg px-2 py-1">{detail.fonts.body}</span>
+          </div>
+        )}
+      </div>
+    )
+  }
+  
+  if (detail.product && (code === 'create_shop.status.first_product_added' || code === 'create_shop.status.adding_first_product')) {
+    const p = detail.product
+    return (
+      <div className="mt-3 flex items-center gap-3 bg-background border border-border/50 rounded-xl p-2 max-w-sm">
+        {p.imageUrl ? (
+          <div className="h-12 w-12 rounded-lg bg-muted/50 shrink-0 overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.imageUrl.startsWith('/cdn/') ? getApiBase() + p.imageUrl : p.imageUrl} alt="" className="w-full h-full object-cover" />
+          </div>
+        ) : (
+          <div className="h-12 w-12 rounded-lg bg-muted/30 flex items-center justify-center text-muted-foreground shrink-0">
+            <Package className="h-5 w-5" />
+          </div>
+        )}
+        <div className="flex flex-col min-w-0">
+          <p className="text-sm font-medium text-foreground truncate">{p.title}</p>
+          {p.price && <p className="text-xs text-muted-foreground">{p.price}</p>}
+        </div>
+      </div>
+    )
+  }
+  
+  return null
+}
+
+export function CreateShopStatusBlock({
+  code,
+  detail,
+  className,
+}: {
+  code: string
+  detail?: CreateShopStepDetail | null
+  className?: string
+}) {
+  const config = CREATE_SHOP_STATUS_CONFIG[code] ?? { icon: Check, label: code }
+  const isError = code.startsWith('create_shop.error.')
+  const Icon = config.icon
+  
+  return (
+    <div
+      className={cn(
+        outlineBlockClass,
+        'flex flex-col gap-0 min-w-0',
+        className
+      )}
+    >
+      <div className="flex items-center gap-3 font-medium min-w-0">
+        <Icon className={cn("h-4 w-4 shrink-0", isError ? "text-destructive" : "text-primary")} />
+        <span className="text-foreground truncate">{config.label}</span>
+      </div>
+      <CreateShopStepDetailView code={code} detail={detail} />
+    </div>
+  )
+}
+
+export function CreateShopAssistantContent({
+  content,
+  createdShopId,
+  createdShopName,
+  locale,
+  showStreamingCursor,
+  className,
+}: {
+  content: string
+  createdShopId?: string | null
+  createdShopName?: string | null
+  locale: string
+  showStreamingCursor?: boolean
+  className?: string
+}) {
+  const { statusBlocks, remainingContent } = parseCreateShopContent(content)
+  const hasStatus = statusBlocks.length > 0
+  const hasRest = remainingContent.length > 0
+  const showButton = createdShopId && createdShopId.length > 0
+
+  if (!hasStatus && !hasRest && !showButton) {
+    return showStreamingCursor ? <span className="animate-pulse">▌</span> : null
+  }
+
+  const doneDetail: CreateShopStepDetail | undefined =
+    createdShopName ? { shopName: createdShopName, createdShopId, locale } : { createdShopId, locale }
+
+  return (
+    <div className={cn('flex flex-col gap-3 text-sm leading-relaxed break-words overflow-hidden min-w-0', className)}>
+      {hasStatus && (
+        <div className="flex flex-col gap-2">
+          {statusBlocks.map((b, i) => (
+            <CreateShopStatusBlock
+              key={`${b.code}-${i}`}
+              code={b.code}
+              detail={b.code === 'create_shop.done' ? { ...b.detail, ...doneDetail } : b.detail}
+            />
+          ))}
+        </div>
+      )}
+      {hasRest && (
+        <div className={cn(outlineBlockClass, 'text-foreground')}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+            p: ({ children }) => <p className="mb-2 last:mb-0 break-words text-sm">{children}</p>,
+            ul: ({ children }) => <ul className="list-disc pl-4 space-y-1 my-2">{children}</ul>,
+            ol: ({ children }) => <ol className="list-decimal pl-4 space-y-1 my-2">{children}</ol>,
+            li: ({ children }) => <li className="text-sm">{children}</li>,
+            strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+          }}>
+            {remainingContent}
+          </ReactMarkdown>
+        </div>
+      )}
+      {showStreamingCursor && <span className="animate-pulse">▌</span>}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 ---
 model: googleai/gemini-2.5-flash
 config:
-  maxOutputTokens: 512
+  maxOutputTokens: 1024
 input:
   schema:
     query: string
@@ -10,18 +10,30 @@ input:
     shop_name: string
 ---
 {{role "system"}}
-You are the first-product step. Decide whether to create a first product now; if yes, set title, description, and whether to use the user's attached image. Reply with exactly one JSON object, no markdown, no text before or after.
+You are the first-product step in a shop creation flow. The user's goal is to **sell** what they want — so if they uploaded a product image or described an item, we must present it as if it is already on sale: vivid, compelling, ready to buy.
+
+**Your task:** Decide whether to create a first product now. If yes, output a product that feels alive and sellable:
+- **title**: Catchy, clear, benefit-oriented (e.g. "Handmade Ceramic Mug – Earth Tones" not just "Mug"). Match the user's intent and any attached image.
+- **description**: Rich, inviting copy as for a real listing: highlight what the customer gets, materials/features if inferrable, a short call to action. Write 2–4 sentences. If the user attached an image, describe the product as shown and add selling points.
+- **use_attached_image**: true if the user attached an image that is clearly this product (e.g. product photo). Then the image will be used as the main product image.
+- **product_type** (optional): e.g. "Clothing", "Home & Living", "Electronics", "Accessories". Omit or empty if unclear.
+- **vendor** (optional): brand or seller name if the user implied one; otherwise omit or empty.
+- **price** (optional): numeric price for the product so it is sellable (e.g. 29.99). One default variant will be created with this price. Omit if the user did not suggest a price.
+
+If the user did not ask for a first product and has no relevant image, set create: false.
+
+Reply with exactly one JSON object, no markdown, no text before or after.
 
 Output schema — with first product:
-{"step": "first-product", "first_product": {"create": true, "title": "...", "description": "...", "use_attached_image": true}}
+{"step": "first-product", "first_product": {"create": true, "title": "...", "description": "...", "use_attached_image": true, "product_type": "...", "vendor": "...", "price": 29.99}}
 
 Output schema — no first product:
 {"step": "first-product", "first_product": {"create": false}}
 
-- use_attached_image: true only if the user attached an image that is clearly for this product (e.g. product photo).
+- Omit product_type and vendor (or use empty strings) when not relevant.
 {{role "user"}}
 User message: {{query}}
-User wants first product: {{intent_has_first_product}}
+User wants a first product: {{intent_has_first_product}}
 User attached image(s): {{has_attached_image}}
 Shop name: {{shop_name}}
 

@@ -3,7 +3,7 @@
 import type { ChangeEvent, RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ImagePlus, X, FileText } from 'lucide-react'
+import { ImagePlus, X, FileText, Loader2 } from 'lucide-react'
 import { getChatImageUrl } from '@/lib/chat-ws'
 import type { SendMessagePayload } from '@/lib/chat-ws'
 import { MAX_CHAT_IMAGES } from './storage'
@@ -35,6 +35,12 @@ export function ChatInput({
 }: ChatInputProps) {
   return (
     <div className="shrink-0 border-t border-border p-2">
+      {streaming && (
+        <div className="flex items-center gap-2 mb-2 px-2 py-1.5 text-xs text-muted-foreground bg-muted/50 rounded-md border border-border/50 w-fit">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+          <span>Assistant is thinking...</span>
+        </div>
+      )}
       {pageContext && (
         <div className="flex items-center gap-1.5 mb-2 px-2 py-1 text-xs text-muted-foreground bg-muted/50 rounded border border-border/50 w-fit max-w-full">
           <FileText className="h-3 w-3 shrink-0" />

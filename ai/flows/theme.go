@@ -58,7 +58,10 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 				query += ctxStr
 			}
 
-			opts := []ai.PromptExecuteOption{ai.WithInput(map[string]any{"query": query, "history": input.History})}
+			opts := []ai.PromptExecuteOption{
+				ai.WithInput(map[string]any{"query": query, "history": input.History}),
+				ai.WithMaxTurns(20), // allow more tool rounds (get_theme_*, update_theme_*, upsert_theme_translation, etc.)
+			}
 			if len(designTools) > 0 {
 				opts = append(opts, ai.WithTools(designTools...))
 			}
@@ -67,15 +70,24 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 			stream := prompt.ExecuteStream(ctx, opts...)
 			for v, err := range stream {
 				if err != nil {
-					// Gemini иногда отдаёт пустой/невалидный candidate в stream-режиме.
-					// Делаем одноразовый fallback на non-stream execute, чтобы не падать целым оркестратором.
-					if strings.Contains(err.Error(), "no valid candidates were found in the generate response") && streamedText.Len() == 0 {
+					noValidCandidates := strings.Contains(err.Error(), "no valid candidates were found in the generate response")
+					if noValidCandidates && streamedText.Len() > 0 {
+						// Partial response was already streamed; treat as success so the flow doesn't fail.
+						return ThemeFlowOutput{}, nil
+					}
+					if noValidCandidates && streamedText.Len() == 0 {
+						// Gemini иногда отдаёт пустой/невалидный candidate в stream-режиме.
+						// Fallback на non-stream execute (тот же agentic loop с инструментами).
 						resp, fallbackErr := prompt.Execute(ctx, opts...)
 						if fallbackErr == nil {
 							if text := strings.TrimSpace(resp.Text()); text != "" && sendChunk != nil {
 								_ = sendChunk(ctx, text)
 							}
 							return ThemeFlowOutput{}, nil
+						}
+						// Fallback тоже упал — даём пользователю короткое сообщение и возвращаем ошибку.
+						if sendChunk != nil {
+							_ = sendChunk(ctx, "Couldn't complete the design change. Please try again or rephrase.")
 						}
 						return ThemeFlowOutput{}, errors.Join(err, fallbackErr)
 					}

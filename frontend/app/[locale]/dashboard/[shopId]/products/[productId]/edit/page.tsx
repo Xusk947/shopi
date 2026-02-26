@@ -49,6 +49,7 @@ export default function ProductEditPage() {
 
   const [formData, setFormData] = useState({
     title: "",
+    slug: "",
     description: "",
     vendor: "",
     product_type: "",
@@ -118,6 +119,7 @@ export default function ProductEditPage() {
 
       setFormData({
         title: data.title,
+        slug: data.slug || "",
         description: data.description || "",
         vendor: data.vendor || "",
         product_type: data.product_type || "",
@@ -198,6 +200,7 @@ export default function ProductEditPage() {
     // Check product basic info
     const productChanged =
       formData.title !== product.title ||
+      formData.slug !== (product.slug || "") ||
       formData.description !== (product.description || "") ||
       formData.vendor !== (product.vendor || "") ||
       formData.product_type !== (product.product_type || "") ||
@@ -235,7 +238,7 @@ export default function ProductEditPage() {
         await encoreClient.products.UpdateProduct(productId, {
           title: formData.title,
           description: formData.description,
-          slug: product.slug,
+          slug: formData.slug.trim() || (product.slug ?? ''),
           status: formData.status,
           vendor: formData.vendor,
           product_type: formData.product_type,
@@ -450,6 +453,7 @@ export default function ProductEditPage() {
             <ProductBasicInfo
               formData={{
                 title: formData.title,
+                slug: formData.slug,
                 description: formData.description,
                 vendor: formData.vendor,
                 product_type: formData.product_type,

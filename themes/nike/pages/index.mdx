@@ -1,34 +1,33 @@
 ---
 route: /
-data: [shop, products]
+data: [shop]
 ---
 
 <ShopLayout shop={shop} footerCopyright={footerCopyright}>
-  <main className="container mx-auto px-4 py-8 flex-1">
-    <h2 className="text-lg font-medium mb-4">{t('shop.products')}</h2>
+  <main className="flex-1 flex flex-col">
+    <Section editorKey="hero">
+      <section className="container mx-auto px-4 py-16 sm:py-24 text-center max-w-2xl">
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-4">
+          {shop.name}
+        </h1>
+        <p className="text-muted-foreground text-lg mb-8">
+          {t('landing.tagline')}
+        </p>
+        <Link href={`/${shopId}/${locale}/products`}>
+          <Button size="lg" className="font-medium">
+            {t('landing.viewProducts')}
+          </Button>
+        </Link>
+      </section>
+    </Section>
 
-    {products.length === 0 ? (
-      <p className="text-muted-foreground py-8 text-center">{t('shop.noProducts')}</p>
-    ) : (
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {products.map((p) => {
-          const priceVal = p.variants?.[0]?.price ?? 0
-          const priceStr = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(Number(priceVal))
-          const productHref = `/${shopId}/${locale}/products/${p.id}`
-          return (
-            <li key={p.id}>
-              <ShopProductCard
-                product={p}
-                productHref={productHref}
-                priceStr={priceStr}
-                noImageLabel={t('shop.noImage')}
-                viewLabel={t('shop.view')}
-                photoLabel={t('gallery.photo')}
-              />
-            </li>
-          )
-        })}
-      </ul>
-    )}
+    <Section editorKey="about">
+      <section className="container mx-auto px-4 py-12 sm:py-16 max-w-2xl border-t border-border/50">
+        <h2 className="text-xl font-semibold text-foreground mb-3">{t('landing.aboutTitle')}</h2>
+        <p className="text-muted-foreground text-base leading-relaxed">
+          {t('landing.aboutText')}
+        </p>
+      </section>
+    </Section>
   </main>
 </ShopLayout>

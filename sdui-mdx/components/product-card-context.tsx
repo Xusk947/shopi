@@ -9,6 +9,14 @@ import React, {
 } from 'react'
 import type { products } from '@/lib/client'
 import type { ProductWithListingImages } from '@/lib/shop-api'
+import {
+  AddToCart,
+  AddToCartWhenEmpty,
+  AddToCartWhenAdded,
+  AddToCartStepperMinus,
+  AddToCartStepperPlus,
+  AddToCartStepperQuantity
+} from '@/components/product/add-to-cart-button'
 
 type ProductOptionValue = products.ProductOptionValue
 type ProductVariant = products.ProductVariant
@@ -40,6 +48,7 @@ export interface ProductCardContextValue {
   optionName: string
   noImageLabel: string
   viewLabel: string
+  addToCartLabel: string
   photoLabel: string
   optionValues: Array<{ value: ProductOptionValue; variant: ProductVariant }>
   selectedVariantId: string | null
@@ -68,6 +77,7 @@ export interface ProductCardProviderProps {
   optionName?: string
   noImageLabel?: string
   viewLabel?: string
+  addToCartLabel?: string
   photoLabel?: string
   children: React.ReactNode
 }
@@ -82,6 +92,7 @@ export function ProductCardProvider ({
   optionName = 'Color',
   noImageLabel = '?',
   viewLabel = 'View',
+  addToCartLabel = 'Add to cart',
   photoLabel = 'Photo',
   children
 }: ProductCardProviderProps) {
@@ -127,6 +138,7 @@ export function ProductCardProvider ({
       optionName,
       noImageLabel,
       viewLabel,
+      addToCartLabel,
       photoLabel,
       optionValues,
       selectedVariantId,
@@ -146,6 +158,7 @@ export function ProductCardProvider ({
       optionName,
       noImageLabel,
       viewLabel,
+      addToCartLabel,
       photoLabel,
       optionValues,
       selectedVariantId,
@@ -394,5 +407,29 @@ export function ProductCardViewButton () {
     <span className="inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2">
       {viewLabel}
     </span>
+  )
+}
+
+/** Renders addToCartLabel from context. Use in MDX (e.g. inside ProductCardAddToCart visual). */
+export function ProductCardAddToCartLabel () {
+  const { addToCartLabel } = useProductCard()
+  return <>{addToCartLabel}</>
+}
+
+/** Wraps AddToCart with product/variant from context. Visual (button + stepper) lives in MDX (e.g. shop/product-card-add-to-cart). */
+export function ProductCardAddToCart ({ children }: { children?: React.ReactNode }) {
+  const { product } = useProductCard()
+  const variant = product.variants?.[0] ?? null
+  const imageUrl = product.imageUrls?.[0] ?? product.variantImageUrls?.[variant?.id ?? '']?.[0] ?? undefined
+  if (!variant) return null
+  return (
+    <AddToCart
+      variant={variant}
+      productId={product.id}
+      productTitle={product.title ?? ''}
+      imageUrl={imageUrl}
+    >
+      {children}
+    </AddToCart>
   )
 }
