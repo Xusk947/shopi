@@ -28,6 +28,7 @@ import {
   MAX_TITLE_LEN,
 } from './storage'
 import type { StoredChat, ChatMessage, ToolCall } from './types'
+import { extractPlanFromContent } from './chat-blocks'
 
 function getTokenFromCookie(): string {
   if (typeof document === 'undefined') return ''
@@ -46,10 +47,20 @@ function chatListItemToStored(item: ChatListItem): StoredChat {
 }
 
 function historyMessageToChatMessage(m: HistoryMessage): ChatMessage {
+  const toolCalls: ToolCall[] | undefined = m.tool_calls?.length
+    ? m.tool_calls.map((tc) => ({
+        name: tc.name,
+        input: tc.input,
+        result: tc.result,
+        agent: inferAgentFromToolName(tc.name),
+      }))
+    : undefined
   return {
     id: m.id,
     role: m.role as 'user' | 'assistant',
     content: m.content,
+    imageIds: m.image_ids,
+    toolCalls,
     createdAt: new Date(m.created_at).getTime(),
   }
 }
@@ -99,9 +110,12 @@ export function useChat(shopId: string) {
   >([])
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null)
   const [pageContext, setPageContext] = useState<SendMessagePayload['page_context']>()
+  const [reconnectAttempt, setReconnectAttempt] = useState(0)
   const pendingHistoryChatIdRef = useRef<string | null>(null)
 
   const wsRef = useRef<WebSocket | null>(null)
+  const closingRef = useRef(false)
+  const reconnectTimeoutRef = useRef<number | null>(null)
   const streamMsgIdRef = useRef<string | null>(null)
   const toolCallsRef = useRef<ToolCall[]>([])
   const thinkingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -150,9 +164,10 @@ export function useChat(shopId: string) {
     [shopId]
   )
 
-  // Single WebSocket when panel is open; connect and request chat list
+  // Single WebSocket when panel is open; reconnect when connection drops (e.g. after HMR/refresh)
   useEffect(() => {
     if (!open || !shopId) return
+    closingRef.current = false
     const url = getChatWsUrl()
     const ws = new WebSocket(url)
     wsRef.current = ws
@@ -163,9 +178,20 @@ export function useChat(shopId: string) {
 
     ws.onclose = () => {
       wsRef.current = null
+      if (!closingRef.current) {
+        reconnectTimeoutRef.current = window.setTimeout(
+          () => setReconnectAttempt((r) => r + 1),
+          2000
+        )
+      }
     }
 
     return () => {
+      closingRef.current = true
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current)
+        reconnectTimeoutRef.current = null
+      }
       if (thinkingTimeoutRef.current) {
         clearTimeout(thinkingTimeoutRef.current)
         thinkingTimeoutRef.current = null
@@ -173,7 +199,7 @@ export function useChat(shopId: string) {
       ws.close()
       wsRef.current = null
     }
-  }, [open, shopId])
+  }, [open, shopId, reconnectAttempt])
 
   // When chat list arrives, replace state with server data
   const handleChatList = useCallback(
@@ -451,12 +477,14 @@ export function useChat(shopId: string) {
           toolCallsRef.current = []
           setStreamingToolCalls([])
 
+          const { plan: savedPlan, content: savedContent } = extractPlanFromContent(full)
           const targetChatId = streamingForChatIdRef.current ?? chatIdForResponse
           if (full || savedToolCalls?.length) {
             const assistantMsg: ChatMessage = {
               id: streamMsgIdRef.current ?? generateId(),
               role: 'assistant',
-              content: full,
+              content: savedContent,
+              plan: savedPlan,
               toolCalls: savedToolCalls,
               createdAt: Date.now(),
             }
@@ -466,7 +494,7 @@ export function useChat(shopId: string) {
                 const msgs = [...c.messages, assistantMsg]
                 let title = c.title
                 if (c.messages.length === 1 && c.messages[0].role === 'user') {
-                  const firstLine = full.split('\n')[0]?.trim()
+                  const firstLine = (savedPlan || savedContent).split('\n')[0]?.trim()
                   if (firstLine && firstLine.length <= MAX_TITLE_LEN)
                     title = firstLine
                   else if (firstLine)

@@ -86,13 +86,21 @@ type ChatCreatedPayload struct {
 	Title  string `json:"title"`
 }
 
+// HistoryToolCall — один вызов инструмента в сообщении ассистента.
+type HistoryToolCall struct {
+	Name   string `json:"name"`
+	Input  string `json:"input,omitempty"`
+	Result string `json:"result,omitempty"`
+}
+
 // HistoryMessage — одно сообщение в истории.
 type HistoryMessage struct {
-	ID        string    `json:"id"`
-	Role      string    `json:"role"`
-	Content   string    `json:"content"`
-	ImageIDs  []string  `json:"image_ids,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string            `json:"id"`
+	Role      string            `json:"role"`
+	Content   string            `json:"content"`
+	ImageIDs  []string          `json:"image_ids,omitempty"`
+	ToolCalls []HistoryToolCall `json:"tool_calls,omitempty"`
+	CreatedAt time.Time         `json:"created_at"`
 }
 
 // HistoryPayload — server: загруженная история при load_chat.
@@ -160,4 +168,14 @@ func EnvelopeDone(tasksCompleted int) Envelope {
 // EnvelopeError creates server envelope error.
 func EnvelopeError(message string) Envelope {
 	return Envelope{Event: EventError, Payload: mustMarshal(ErrorPayload{Message: message})}
+}
+
+// EnvelopeToolStart creates server envelope tool_start (forwarded from AI stream).
+func EnvelopeToolStart(toolName, input string) Envelope {
+	return Envelope{Event: EventToolStart, Payload: mustMarshal(ToolStartPayload{ToolName: toolName, Input: input})}
+}
+
+// EnvelopeToolResult creates server envelope tool_result (forwarded from AI stream).
+func EnvelopeToolResult(toolName, output string) Envelope {
+	return Envelope{Event: EventToolResult, Payload: mustMarshal(ToolResultPayload{ToolName: toolName, Output: output})}
 }

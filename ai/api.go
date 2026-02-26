@@ -87,7 +87,15 @@ func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.Orchestrat
 		"general": ragRunner,
 	}
 	router := &flows.GenkitRouter{G: g}
-	createShopFlow = flows.DefineCreateShopFlow(g, nil) // tools (e.g. create_shop) can be added later
+	createShopDeps := flows.CreateShopDeps{
+		G:             g,
+		AnalyzeIntent: flows.DefineAnalyzeIntentFlow(g),
+		ShopName:      flows.DefineShopNameFlow(g),
+		ShopPalette:   flows.DefineShopPaletteFlow(g),
+		ShopFonts:     flows.DefineShopFontsFlow(g),
+		FirstProduct:  flows.DefineFirstProductFlow(g),
+	}
+	createShopFlow = flows.DefineCreateShopFlow(createShopDeps)
 	return flows.DefineOrchestratorFlow(g, router, runners, ragRunner), nil
 }
 
@@ -232,8 +240,13 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.ShopID != "" {
-		ctx = tools.WithShopID(ctx, req.ShopID)
+		if _, err := uuid.Parse(req.ShopID); err == nil {
+			ctx = tools.WithShopID(ctx, req.ShopID)
+		}
 	}
+	// Sink for tool_start/tool_result so chatbot can forward them to the client
+	sink := &streamToolSink{w: w, flusher: flusher}
+	ctx = core.WithToolSink(ctx, sink)
 	imageParts := resolveImageParts(ctx, req.ImageIDs)
 	streamCh := orchestratorFlow.Stream(ctx, flows.OrchestratorInput{
 		Query:       req.Query,
@@ -261,7 +274,7 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		chunkStr := fmt.Sprintf("%q", result.Stream)
-		fmt.Fprintf(w, "data: %s\n\n", chunkStr)
+		fmt.Fprintf(w, "event: text_chunk\ndata: %s\n\n", chunkStr)
 		flusher.Flush()
 	}
 
@@ -353,6 +366,30 @@ func StreamCreateShop(w http.ResponseWriter, r *http.Request) {
 func jsonEscape(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// streamToolSink implements core.ToolEventSink and writes tool_start/tool_result SSE events.
+type streamToolSink struct {
+	w       http.ResponseWriter
+	flusher http.Flusher
+}
+
+func (s *streamToolSink) ToolStart(name, input string) {
+	payload := map[string]string{"tool_name": name, "input": input}
+	b, _ := json.Marshal(payload)
+	fmt.Fprintf(s.w, "event: tool_start\ndata: %s\n\n", b)
+	if s.flusher != nil {
+		s.flusher.Flush()
+	}
+}
+
+func (s *streamToolSink) ToolResult(name, output string) {
+	payload := map[string]string{"tool_name": name, "output": output}
+	b, _ := json.Marshal(payload)
+	fmt.Fprintf(s.w, "event: tool_result\ndata: %s\n\n", b)
+	if s.flusher != nil {
+		s.flusher.Flush()
+	}
 }
 
 const maxChatImagesPerMessage = 10

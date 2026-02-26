@@ -32,16 +32,16 @@ type ShopRAGFlow = *gcore.Flow[ShopRAGFlowInput, ShopRAGFlowOutput, string]
 // DefineShopRAGFlow создаёт флоу агента «поиск по магазину + ответы». По запросу пользователя
 // выполняется RAG (theme, product, rule, knowledge chunks); контекст подставляется в промпт shop-rag.
 // Инструменты не используются — только поиск и генерация ответа.
-const shopRAGSystemPromptPrefix = `Ты помощник по магазину. Отвечай на любые вопросы пользователя о магазине: товарах, страницах, доставке, оформлении, правилах и т.д.
+const shopRAGSystemPromptPrefix = `You are the store assistant. Answer any user questions about the store: products, pages, shipping, design, policies, etc.
 
-Ниже приведён контекст из базы знаний магазина (страницы, товары, правила) — он подобран по смыслу запроса. Используй его для точного ответа. Если контекста нет или в нём нет ответа на вопрос — отвечай по смыслу, вежливо и кратко. Не придумывай факты из контекста: опирайся только на то, что указано.
+Below is context from the store knowledge base (pages, products, policies), selected by relevance to the query. Use it for accurate answers. If there is no context or it does not contain the answer, reply based on the question, politely and concisely. Do not invent facts from the context: rely only on what is stated.
 
-Контекст из базы:
+Context from knowledge base:
 `
 
 const shopRAGSystemPromptSuffix = `
 
-Отвечай на языке пользователя, по делу, без лишних вступлений. **Не задавай встречных вопросов пользователю** — давай готовый ответ или совет по его вопросу.`
+Respond in the user's language; be direct and concise. **Do not ask the user follow-up questions** — give a complete answer or advice.`
 
 func DefineShopRAGFlow(g *genkit.Genkit) ShopRAGFlow {
 	return genkit.DefineStreamingFlow(g, shopRAGFlowName,
@@ -54,25 +54,25 @@ func DefineShopRAGFlow(g *genkit.Genkit) ShopRAGFlow {
 				}
 			}
 			if ragContext == "" {
-				ragContext = "(релевантный контекст по запросу не найден — отвечай по смыслу вопроса)"
+				ragContext = "(no relevant context found for the query — answer from general knowledge)"
 			}
 
-			// Формируем контекст страницы
+			// Page context for the model
 			pageCtxStr := ""
 			if input.PageContext != nil {
-				pageCtxStr = "\n\n**Контекст страницы:** " + input.PageContext.Type
+				pageCtxStr = "\n\n**Page context:** " + input.PageContext.Type
 				if input.PageContext.Route != "" {
-					pageCtxStr += ", роут: " + input.PageContext.Route
+					pageCtxStr += ", route: " + input.PageContext.Route
 				}
 				if input.PageContext.ProductID != "" {
-					pageCtxStr += ", товар: " + input.PageContext.ProductID
+					pageCtxStr += ", product: " + input.PageContext.ProductID
 				}
 			}
 
 			// Мультимодальный ввод: изображения передаём в модель через GenerateStream с сообщениями (text + media parts).
 			if len(input.ImageParts) > 0 {
 				systemText := shopRAGSystemPromptPrefix + ragContext + shopRAGSystemPromptSuffix + pageCtxStr
-				userParts := []*ai.Part{ai.NewTextPart("Вопрос: " + input.Query)}
+				userParts := []*ai.Part{ai.NewTextPart("Query: " + input.Query)}
 				for _, img := range input.ImageParts {
 					if img.Data != "" {
 						// data: URI — плагин googlegenai по нему вызывает uri.Data() и NewPartFromBytes (инлайн).

@@ -2,6 +2,7 @@ package chatbot
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -65,7 +66,7 @@ func (s *Service) ListMessages(ctx context.Context, chatID string, limit int) ([
 		limit = 100
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT id, role, content, image_ids, created_at
+		SELECT id, role, content, image_ids, tool_calls, created_at
 		FROM messages
 		WHERE chat_id = $1
 		ORDER BY created_at ASC
@@ -79,23 +80,33 @@ func (s *Service) ListMessages(ctx context.Context, chatID string, limit int) ([
 	for rows.Next() {
 		var m HistoryMessage
 		var id uuid.UUID
-		if err := rows.Scan(&id, &m.Role, &m.Content, &m.ImageIDs, &m.CreatedAt); err != nil {
+		var toolCallsRaw *string
+		if err := rows.Scan(&id, &m.Role, &m.Content, &m.ImageIDs, &toolCallsRaw, &m.CreatedAt); err != nil {
 			return nil, err
 		}
 		m.ID = id.String()
+		if toolCallsRaw != nil && *toolCallsRaw != "" {
+			_ = json.Unmarshal([]byte(*toolCallsRaw), &m.ToolCalls)
+		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
 }
 
 // AddMessage inserts a message and returns its id and created_at.
-func (s *Service) AddMessage(ctx context.Context, chatID, role, content string, imageIDs []string) (id string, createdAt time.Time, err error) {
+func (s *Service) AddMessage(ctx context.Context, chatID, role, content string, imageIDs []string, toolCalls []HistoryToolCall) (id string, createdAt time.Time, err error) {
+	var toolCallsJSON *string
+	if len(toolCalls) > 0 {
+		b, _ := json.Marshal(toolCalls)
+		s := string(b)
+		toolCallsJSON = &s
+	}
 	var msgID uuid.UUID
 	err = s.db.QueryRow(ctx, `
-		INSERT INTO messages (chat_id, role, content, image_ids)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO messages (chat_id, role, content, image_ids, tool_calls)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, created_at
-	`, chatID, role, content, imageIDs).Scan(&msgID, &createdAt)
+	`, chatID, role, content, imageIDs, toolCallsJSON).Scan(&msgID, &createdAt)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -110,7 +121,7 @@ func (s *Service) AddMessage(ctx context.Context, chatID, role, content string, 
 // Used to build history for ai (limit 100k characters).
 func (s *Service) GetMessagesForContext(ctx context.Context, chatID string, maxTotalChars int) ([]HistoryMessage, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id, role, content, image_ids, created_at
+		SELECT id, role, content, image_ids, tool_calls, created_at
 		FROM messages
 		WHERE chat_id = $1
 		ORDER BY created_at ASC
@@ -125,10 +136,14 @@ func (s *Service) GetMessagesForContext(ctx context.Context, chatID string, maxT
 	for rows.Next() {
 		var m HistoryMessage
 		var id uuid.UUID
-		if err := rows.Scan(&id, &m.Role, &m.Content, &m.ImageIDs, &m.CreatedAt); err != nil {
+		var toolCallsRaw *string
+		if err := rows.Scan(&id, &m.Role, &m.Content, &m.ImageIDs, &toolCallsRaw, &m.CreatedAt); err != nil {
 			return nil, err
 		}
 		m.ID = id.String()
+		if toolCallsRaw != nil && *toolCallsRaw != "" {
+			_ = json.Unmarshal([]byte(*toolCallsRaw), &m.ToolCalls)
+		}
 		list = append(list, m)
 		total += len(m.Content)
 	}

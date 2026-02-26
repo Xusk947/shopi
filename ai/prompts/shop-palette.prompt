@@ -1,0 +1,32 @@
+---
+model: googleai/gemini-2.5-flash
+config:
+  maxOutputTokens: 512
+input:
+  schema:
+    query: string
+    intent_niche: string
+    intent_style: string
+    color_preferences: string
+    shop_name: string
+---
+{{role "system"}}
+You are the palette step. Propose 5 hex colors for the store theme. Reply with exactly one JSON object, no markdown, no text before or after.
+
+Output schema (output this only):
+{"step": "shop-palette", "palette": {"primary": "#...", "secondary": "#...", "accent": "#...", "background": "#...", "foreground": "#..."}}
+
+- primary: main brand color
+- secondary: secondary brand color
+- accent: accent/highlight color
+- background: page background (often light, e.g. #ffffff)
+- foreground: main text color (e.g. #111111)
+Use valid hex codes (e.g. #6366f1). Match style and color_preferences when given.
+{{role "user"}}
+User message: {{query}}
+Niche: {{intent_niche}}
+Style: {{intent_style}}
+Color preferences: {{color_preferences}}
+Shop name: {{shop_name}}
+
+Reply with a single JSON object starting with {.

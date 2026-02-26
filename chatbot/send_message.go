@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
@@ -50,7 +51,7 @@ func filterValidMediaUUIDs(ids []string) []string {
 
 func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userID, authToken string, p *SendMessagePayload) {
 	// 1. Persist user message
-	_, _, err := s.AddMessage(ctx, p.ChatID, "user", p.Content, p.ImageIDs)
+	_, _, err := s.AddMessage(ctx, p.ChatID, "user", p.Content, p.ImageIDs, nil)
 	if err != nil {
 		_ = writeWSEnvelope(conn, ctx, EnvelopeError("failed to save message: "+err.Error()))
 		return
@@ -105,7 +106,8 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 		req.Header.Set("Authorization", "Bearer "+authToken)
 	}
 
-	client := &http.Client{}
+	// Long timeout for AI stream (tool calls + images can take minutes)
+	client := &http.Client{Timeout: 5 * 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		_ = writeWSEnvelope(conn, ctx, EnvelopeError("failed to call ai: "+err.Error()))
@@ -118,9 +120,10 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 		return
 	}
 
-	// 4. Read SSE and forward to WebSocket
+	// 4. Read SSE and forward to WebSocket; accumulate tool calls for history
 	var fullText strings.Builder
 	var tasksCompleted int
+	var toolCalls []HistoryToolCall
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(nil, 1024*1024)
 	var currentEvent string
@@ -150,6 +153,26 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 				}
 				_ = json.Unmarshal([]byte(data), &done)
 				tasksCompleted = done.TasksCompleted
+			case "tool_start":
+				var te struct {
+					ToolName string `json:"tool_name"`
+					Input    string `json:"input"`
+				}
+				if json.Unmarshal([]byte(data), &te) == nil {
+					toolCalls = append(toolCalls, HistoryToolCall{Name: te.ToolName, Input: te.Input})
+					_ = writeWSEnvelope(conn, ctx, EnvelopeToolStart(te.ToolName, te.Input))
+				}
+			case "tool_result":
+				var te struct {
+					ToolName string `json:"tool_name"`
+					Output   string `json:"output"`
+				}
+				if json.Unmarshal([]byte(data), &te) == nil {
+					if len(toolCalls) > 0 {
+						toolCalls[len(toolCalls)-1].Result = te.Output
+					}
+					_ = writeWSEnvelope(conn, ctx, EnvelopeToolResult(te.ToolName, te.Output))
+				}
 			default:
 				var chunk string
 				if err := json.Unmarshal([]byte(data), &chunk); err != nil {
@@ -164,14 +187,24 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		_ = writeWSEnvelope(conn, ctx, EnvelopeError("stream read error: "+err.Error()))
+		msg := "Соединение с ИИ оборвалось. Попробуйте отправить сообщение ещё раз."
+		if fullText.Len() > 0 || len(toolCalls) > 0 {
+			// Partial response — save it so user doesn't lose context
+			assistantContent := fullText.String()
+			if assistantContent == "" {
+				assistantContent = "(ответ оборвался)"
+			}
+			_, _, _ = s.AddMessage(ctx, p.ChatID, "assistant", assistantContent, nil, toolCalls)
+			msg = "Ответ оборвался до конца. Часть ответа сохранена. Попробуйте отправить снова."
+		}
+		_ = writeWSEnvelope(conn, ctx, EnvelopeError(msg))
 		return
 	}
 
-	// 5. Send done and persist assistant message
+	// 5. Send done and persist assistant message (with tool_calls for history)
 	_ = writeWSEnvelope(conn, ctx, EnvelopeDone(tasksCompleted))
 	assistantContent := fullText.String()
-	_, _, err = s.AddMessage(ctx, p.ChatID, "assistant", assistantContent, nil)
+	_, _, err = s.AddMessage(ctx, p.ChatID, "assistant", assistantContent, nil, toolCalls)
 	if err != nil {
 		// best-effort: we already streamed to user
 		_ = writeWSEnvelope(conn, ctx, EnvelopeError("failed to save assistant message: "+err.Error()))

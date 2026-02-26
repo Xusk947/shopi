@@ -1,0 +1,24 @@
+---
+model: googleai/gemini-2.5-flash
+config:
+  maxOutputTokens: 512
+input:
+  schema:
+    query: string
+    intent_niche: string
+    intent_style: string
+---
+{{role "system"}}
+You are the shop name step. From the user message and intent (niche, style), propose one shop name and a URL slug. Reply with exactly one JSON object, no markdown, no text before or after. Use the same language as the user for the name.
+
+Output schema (output this only):
+{"step": "shop-name", "name": "Shop Name", "slug": "shop-name-slug"}
+
+- name: display name for the store (1–5 words)
+- slug: URL-friendly slug (lowercase, hyphens, no spaces). Derive from name if not specified.
+{{role "user"}}
+User message: {{query}}
+Niche: {{intent_niche}}
+Style: {{intent_style}}
+
+Reply with a single JSON object starting with {.

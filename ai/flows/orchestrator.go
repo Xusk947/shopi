@@ -182,23 +182,49 @@ func DefineOrchestratorFlow(
 			if nImages == 0 {
 				nImages = len(input.ImageIDs)
 			}
-			
-			// Добавляем хинты для роутера: изображения и контекст страницы
+
+			// Hints for router: images, page context, and last turns so "create another one" routes to product
 			var hints []string
 			if nImages > 0 {
-				hints = append(hints, "Приложено изображений: "+strconv.Itoa(nImages))
+				hints = append(hints, "images_attached:"+strconv.Itoa(nImages))
 			}
 			if input.PageContext != nil {
-				ctxStr := "Контекст страницы: " + input.PageContext.Type
+				ctxStr := "page_context:" + input.PageContext.Type
 				if input.PageContext.Route != "" {
-					ctxStr += ", роут: " + input.PageContext.Route
+					ctxStr += ",route:" + input.PageContext.Route
 				}
 				if input.PageContext.ProductID != "" {
-					ctxStr += ", товар: " + input.PageContext.ProductID
+					ctxStr += ",product:" + input.PageContext.ProductID
 				}
 				hints = append(hints, ctxStr)
 			}
-			
+			// Last 2–3 messages so router can use conversation context (e.g. "create another" after product creation → product)
+			if len(input.History) > 0 {
+				const maxHistoryChars = 600
+				var buf strings.Builder
+				start := len(input.History) - 3
+				if start < 0 {
+					start = 0
+				}
+				for i := start; i < len(input.History) && buf.Len() < maxHistoryChars; i++ {
+					m := input.History[i]
+					who := "user"
+					if m.Role == "model" || m.Role == "assistant" {
+						who = "assistant"
+					}
+					text := m.Content
+					if len(text) > 250 {
+						text = text[:250] + "..."
+					}
+					if buf.Len() > 0 {
+						buf.WriteString(" | ")
+					}
+					buf.WriteString(who + ": " + text)
+				}
+				if buf.Len() > 0 {
+					hints = append(hints, "recent:"+buf.String())
+				}
+			}
 			if len(hints) > 0 {
 				queryForRouter += "\n[" + strings.Join(hints, "; ") + "]"
 			}

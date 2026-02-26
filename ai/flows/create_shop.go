@@ -5,14 +5,14 @@ import (
 	"strings"
 
 	"encore.app/ai/core"
-	"github.com/firebase/genkit/go/ai"
-	gcore "github.com/firebase/genkit/go/core"
+	"encore.app/ai/tools"
+	"encore.app/products"
+	"encore.app/shops"
 	"github.com/firebase/genkit/go/genkit"
+	gcore "github.com/firebase/genkit/go/core"
 )
 
 const createShopFlowName = "create-shop"
-
-const promptNameCreateShop = "create-shop"
 
 // CreateShopFlowInput — input for the shop-creation flow (no shop_id yet).
 type CreateShopFlowInput struct {
@@ -22,48 +22,188 @@ type CreateShopFlowInput struct {
 	ImageIDs   []string       `json:"image_ids,omitempty"`
 }
 
-// CreateShopFlowOutput — output (stream goes to sendChunk; shop_id can be set by a tool later).
+// CreateShopFlowOutput — output: shop_id and name after creation; stream sends status codes (create_shop.*).
 type CreateShopFlowOutput struct {
-	ShopID string `json:"shop_id,omitempty"` // set when create_shop tool is called
+	ShopID string `json:"shop_id,omitempty"`
+	Name   string `json:"name,omitempty"` // for frontend interpolation when showing CodeDone
 }
 
-// CreateShopFlow — streaming flow for the shop creator agent.
+// CreateShopFlow — streaming flow: orchestrates analyze-intent → shop-name → create_shop → palette → fonts → first-product → theme-edit → create_product.
 type CreateShopFlow = *gcore.Flow[CreateShopFlowInput, CreateShopFlowOutput, string]
 
-// DefineCreateShopFlow creates the streaming flow: create-shop prompt. Tools (e.g. create_shop) can be added later.
-func DefineCreateShopFlow(g *genkit.Genkit, tools []ai.ToolRef) CreateShopFlow {
-	return genkit.DefineStreamingFlow(g, createShopFlowName,
+// CreateShopDeps — dependencies for the create-shop orchestrator (step flows).
+type CreateShopDeps struct {
+	G              *genkit.Genkit
+	AnalyzeIntent  AnalyzeIntentFlow
+	ShopName       ShopNameFlow
+	ShopPalette    ShopPaletteFlow
+	ShopFonts      ShopFontsFlow
+	FirstProduct   FirstProductFlow
+}
+
+// DefineCreateShopFlow creates the streaming flow that runs step flows in order, calls shops/products APIs, and streams status.
+func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
+	return genkit.DefineStreamingFlow(deps.G, createShopFlowName,
 		func(ctx context.Context, input CreateShopFlowInput, sendChunk gcore.StreamCallback[string]) (CreateShopFlowOutput, error) {
-			prompt := genkit.LookupPrompt(g, promptNameCreateShop)
-			if prompt == nil {
-				return CreateShopFlowOutput{}, nil
+			send := func(code string) {
+				if sendChunk != nil && code != "" {
+					_ = sendChunk(ctx, code+"\n\n")
+				}
 			}
 
-			opts := []ai.PromptExecuteOption{
-				ai.WithInput(map[string]any{
-					"query": input.Query,
-					"history": input.History,
-				}),
-			}
-			if len(tools) > 0 {
-				opts = append(opts, ai.WithTools(tools...))
-			}
-			// TODO: add ImageParts to prompt/input when multimodal create-shop is needed
-
-			var streamedText strings.Builder
-			stream := prompt.ExecuteStream(ctx, opts...)
-			for v, err := range stream {
+			// Step 1: analyze-intent
+			send(CodeStatusAnalyzing)
+			var intent AnalyzeIntentOutput
+			for r, err := range deps.AnalyzeIntent.Stream(ctx, AnalyzeIntentInput{
+				Query: input.Query, ImageParts: input.ImageParts, ImageIDs: input.ImageIDs,
+			}) {
 				if err != nil {
 					return CreateShopFlowOutput{}, err
 				}
-				if v != nil && !v.Done && v.Chunk != nil {
-					if text := v.Chunk.Text(); text != "" && sendChunk != nil {
-						streamedText.WriteString(text)
-						_ = sendChunk(ctx, text)
-					}
+				if r != nil && r.Done {
+					intent = r.Output
+					break
 				}
 			}
-			return CreateShopFlowOutput{}, nil
+
+			// Step 2: shop-name
+			send(CodeStatusPickingName)
+			var nameOut ShopNameOutput
+			for r, err := range deps.ShopName.Stream(ctx, ShopNameInput{Query: input.Query, Intent: intent}) {
+				if err != nil {
+					return CreateShopFlowOutput{}, err
+				}
+				if r != nil && r.Done {
+					nameOut = r.Output
+					break
+				}
+			}
+			if nameOut.Name == "" {
+				nameOut.Name = DefaultShopName
+				nameOut.Slug = defaultShopSlug
+			}
+			if nameOut.Slug == "" {
+				nameOut.Slug = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(nameOut.Name), " ", "-"))
+			}
+
+			// Create shop via Encore API
+			send(CodeStatusCreatingShop)
+			shopResp, err := shops.CreateShop(ctx, &shops.CreateShopParams{
+				Name: nameOut.Name,
+				Slug: nameOut.Slug,
+			})
+			if err != nil {
+				send(CodeErrorCreateShop)
+				return CreateShopFlowOutput{}, err
+			}
+			shopID := shopResp.Shop.ID
+			ctx = tools.WithShopID(ctx, shopID)
+
+			// Step 3: shop-palette
+			send(CodeStatusPickingPalette)
+			var paletteOut ShopPaletteOutput
+			for r, err := range deps.ShopPalette.Stream(ctx, ShopPaletteInput{
+				Query: input.Query, Intent: intent, ShopName: nameOut.Name,
+			}) {
+				if err != nil {
+					return CreateShopFlowOutput{ShopID: shopID, Name: nameOut.Name}, err
+				}
+				if r != nil && r.Done {
+					paletteOut = r.Output
+					break
+				}
+			}
+
+			// Step 4: shop-fonts
+			send(CodeStatusPickingFonts)
+			var fontsOut ShopFontsOutput
+			for r, err := range deps.ShopFonts.Stream(ctx, ShopFontsInput{
+				Query: input.Query, Intent: intent, ShopName: nameOut.Name,
+			}) {
+				if err != nil {
+					return CreateShopFlowOutput{ShopID: shopID, Name: nameOut.Name}, err
+				}
+				if r != nil && r.Done {
+					fontsOut = r.Output
+					break
+				}
+			}
+			if fontsOut.Fonts.Heading == "" {
+				fontsOut.Fonts.Heading = "Inter"
+			}
+			if fontsOut.Fonts.Body == "" {
+				fontsOut.Fonts.Body = "Inter"
+			}
+
+			// theme-edit: apply palette + fonts
+			if paletteOut.Palette.Primary != "" || paletteOut.Palette.Background != "" || fontsOut.Fonts.Heading != "" {
+				themeParams := &shops.UpdateThemeParams{}
+				if paletteOut.Palette.Primary != "" {
+					themeParams.PrimaryColor = &paletteOut.Palette.Primary
+				}
+				if paletteOut.Palette.Background != "" {
+					themeParams.BackgroundColor = &paletteOut.Palette.Background
+				}
+				if paletteOut.Palette.Accent != "" {
+					themeParams.AccentColor = &paletteOut.Palette.Accent
+				}
+				if paletteOut.Palette.Foreground != "" {
+					themeParams.TextColor = &paletteOut.Palette.Foreground
+				}
+				if paletteOut.Palette.Secondary != "" {
+					themeParams.TextMutedColor = &paletteOut.Palette.Secondary
+				}
+				if fontsOut.Fonts.Heading != "" {
+					themeParams.FontHeading = &fontsOut.Fonts.Heading
+				}
+				if fontsOut.Fonts.Body != "" {
+					themeParams.FontBody = &fontsOut.Fonts.Body
+				}
+				_, err = shops.UpdateTheme(ctx, shopID, themeParams)
+				if err != nil {
+					send(CodeErrorTheme)
+				} else {
+					send(CodeStatusThemeApplied)
+				}
+			}
+
+			// Step 5: first-product
+			var firstOut FirstProductOutput
+			for r, err := range deps.FirstProduct.Stream(ctx, FirstProductInput{
+				Query: input.Query, Intent: intent, ShopName: nameOut.Name,
+				HasAttachedImage: intent.Intent.HasAttachedImage,
+			}) {
+				if err != nil {
+					return CreateShopFlowOutput{ShopID: shopID, Name: nameOut.Name}, err
+				}
+				if r != nil && r.Done {
+					firstOut = r.Output
+					break
+				}
+			}
+
+			if firstOut.FirstProduct.Create && firstOut.FirstProduct.Title != "" {
+				send(CodeStatusAddingFirstProduct)
+				params := &products.CreateProductParams{
+					ShopID: shopID,
+					Title:  firstOut.FirstProduct.Title,
+				}
+				if firstOut.FirstProduct.Description != "" {
+					params.Description = &firstOut.FirstProduct.Description
+				}
+				if firstOut.FirstProduct.UseAttachedImage && len(input.ImageIDs) > 0 {
+					params.ImageIDs = input.ImageIDs
+				}
+				_, err = products.CreateProduct(ctx, params)
+				if err != nil {
+					send(CodeErrorCreateProduct)
+				} else {
+					send(CodeStatusFirstProductAdded)
+				}
+			}
+
+			send(CodeDone)
+			return CreateShopFlowOutput{ShopID: shopID, Name: nameOut.Name}, nil
 		},
 	)
 }

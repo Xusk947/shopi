@@ -94,10 +94,18 @@ export type ChatListItem = {
 export type ChatListPayload = { chats: ChatListItem[] }
 export type ChatCreatedPayload = { id: string; shop_id: string; title: string }
 
+export type HistoryToolCall = {
+  name: string
+  input?: string
+  result?: string
+}
+
 export type HistoryMessage = {
   id: string
   role: string
   content: string
+  image_ids?: string[]
+  tool_calls?: HistoryToolCall[]
   created_at: string
 }
 

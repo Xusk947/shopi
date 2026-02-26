@@ -44,15 +44,15 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 				return ThemeFlowOutput{}, nil
 			}
 
-			// Добавляем контекст страницы в запрос, если он есть
+			// Add page context to the query when present
 			query := input.Query
 			if input.PageContext != nil {
-				ctxStr := "\n[Контекст страницы: " + input.PageContext.Type
+				ctxStr := "\n[Page context: " + input.PageContext.Type
 				if input.PageContext.Route != "" {
-					ctxStr += ", роут: " + input.PageContext.Route
+					ctxStr += ", route: " + input.PageContext.Route
 				}
 				if input.PageContext.ProductID != "" {
-					ctxStr += ", товар: " + input.PageContext.ProductID
+					ctxStr += ", product: " + input.PageContext.ProductID
 				}
 				ctxStr += "]"
 				query += ctxStr

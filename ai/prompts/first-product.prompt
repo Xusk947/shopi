@@ -1,0 +1,28 @@
+---
+model: googleai/gemini-2.5-flash
+config:
+  maxOutputTokens: 512
+input:
+  schema:
+    query: string
+    intent_has_first_product: boolean
+    has_attached_image: boolean
+    shop_name: string
+---
+{{role "system"}}
+You are the first-product step. Decide whether to create a first product now; if yes, set title, description, and whether to use the user's attached image. Reply with exactly one JSON object, no markdown, no text before or after.
+
+Output schema — with first product:
+{"step": "first-product", "first_product": {"create": true, "title": "...", "description": "...", "use_attached_image": true}}
+
+Output schema — no first product:
+{"step": "first-product", "first_product": {"create": false}}
+
+- use_attached_image: true only if the user attached an image that is clearly for this product (e.g. product photo).
+{{role "user"}}
+User message: {{query}}
+User wants first product: {{intent_has_first_product}}
+User attached image(s): {{has_attached_image}}
+Shop name: {{shop_name}}
+
+Reply with a single JSON object starting with {.

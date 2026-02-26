@@ -4,6 +4,7 @@ import { forwardRef } from 'react'
 import { cn } from '@/lib/utils'
 import { getChatImageUrl } from '@/lib/chat-ws'
 import { AssistantMessage } from './assistant-message'
+import { extractPlanFromContent } from './chat-blocks'
 import type { StoredChat, ToolCall } from './types'
 
 interface MessageListProps {
@@ -17,6 +18,7 @@ interface MessageListProps {
 
 export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
   ({ activeChat, hasChats, streaming, thinking, streamingContent, streamingToolCalls = [] }, ref) => {
+    const { plan: streamingPlan, content: streamingText } = extractPlanFromContent(streamingContent)
     return (
       <div ref={ref} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
         <div className="p-3 space-y-3">
@@ -57,7 +59,19 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
                       ) : null}
                     </div>
                   ) : (
-                    <AssistantMessage content={m.content} toolCalls={m.toolCalls} className="text-foreground" />
+                    (() => {
+                      const { plan, content } = m.plan
+                        ? { plan: m.plan, content: m.content }
+                        : extractPlanFromContent(m.content || '')
+                      return (
+                        <AssistantMessage
+                          plan={plan}
+                          content={content}
+                          toolCalls={m.toolCalls}
+                          className="text-foreground"
+                        />
+                      )
+                    })()
                   )}
                 </div>
               ))
@@ -80,8 +94,13 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
             </div>
           )}
           {streaming && (streamingContent || streamingToolCalls.length > 0) && (
-            <div className="mr-auto max-w-[95%] rounded-2xl bg-muted px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
-              <AssistantMessage content={streamingContent} toolCalls={streamingToolCalls.length ? streamingToolCalls : undefined} className="text-foreground" />
+            <div className="mr-auto max-w-[95%] rounded-2xl bg-muted/50 px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
+              <AssistantMessage
+                plan={streamingPlan}
+                content={streamingText}
+                toolCalls={streamingToolCalls.length ? streamingToolCalls : undefined}
+                className="text-foreground"
+              />
             </div>
           )}
         </div>

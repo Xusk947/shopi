@@ -1,9 +1,11 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"encore.app/ai/core"
 	"encore.app/shops"
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -89,8 +91,11 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 	updateTheme := genkit.DefineTool(g, "update_theme",
 		"Updates the shop theme (colors, fonts). All fields optional. Use hex for colors (e.g. #111111). Use suggest_palette first if user wants color suggestions.",
 		func(tc *ai.ToolContext, in UpdateThemeInput) (string, error) {
+			inputStr, _ := json.Marshal(in)
+			core.NotifyToolStart(tc.Context, "update_theme", string(inputStr))
 			shopID := ShopIDFromContext(tc.Context)
 			if shopID == "" {
+				core.NotifyToolResult(tc.Context, "update_theme", "shop_id is required in context")
 				return "", fmt.Errorf("shop_id is required in context")
 			}
 			params := &shops.UpdateThemeParams{}
@@ -120,9 +125,12 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 			}
 			_, err := shops.UpdateTheme(tc.Context, shopID, params)
 			if err != nil {
+				core.NotifyToolResult(tc.Context, "update_theme", err.Error())
 				return "", fmt.Errorf("update theme: %w", err)
 			}
-			return "Theme updated successfully.", nil
+			result := "Theme updated successfully."
+			core.NotifyToolResult(tc.Context, "update_theme", result)
+			return result, nil
 		},
 	)
 

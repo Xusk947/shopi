@@ -10,6 +10,8 @@ export type ChatMessage = {
   role: 'user' | 'assistant'
   content: string
   imageIds?: string[]
+  /** Shown as a block above tool calls and content when present. */
+  plan?: string
   toolCalls?: ToolCall[]
   createdAt: number
 }
