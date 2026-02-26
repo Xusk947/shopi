@@ -84,6 +84,17 @@ func (s *Service) CreateShop(ctx context.Context, params *CreateShopParams) (*Cr
 		return nil, errs.WrapCode(err, errs.Internal, "failed to insert shop")
 	}
 
+	// Give this shop its own theme (clone of "nike") so edits don't affect other shops.
+	clonedThemeID, err := s.CloneThemeForShop(ctx, "nike", shop.ID)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to clone theme for shop")
+	}
+	_, err = s.db.Exec(ctx, `UPDATE shops SET theme_id = $2, updated_at = $3 WHERE id = $1`, shop.ID, clonedThemeID, now)
+	if err != nil {
+		return nil, errs.WrapCode(err, errs.Internal, "failed to set shop theme")
+	}
+	shop.ThemeID = &clonedThemeID
+
 	theme := s.themeWithDefaults(shop.ID)
 	theme.CreatedAt = now
 	theme.UpdatedAt = now
@@ -235,4 +246,61 @@ func (s *Service) ListUserShops(ctx context.Context) (*ListUserShopsResponse, er
 	}
 
 	return &ListUserShopsResponse{Shops: shops}, nil
+}
+
+// ThemeRenderErrorResponse — последняя ошибка рендера темы (для передачи в ИИ).
+type ThemeRenderErrorResponse struct {
+	Message *string `json:"message,omitempty"`
+}
+
+// ReportThemeRenderError stores the last theme preview/render error for the shop so the design AI can see and fix it. Call from the dashboard when the theme iframe reports an error.
+//
+//encore:api auth method=POST path=/shops/:shopID/theme-render-error
+func (s *Service) ReportThemeRenderError(ctx context.Context, shopID string, params *ReportThemeRenderErrorParams) error {
+	uid, ok := auth.UserID()
+	if !ok {
+		return &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+	var shopUserID string
+	if err := s.db.QueryRow(ctx, `SELECT user_id FROM shops WHERE id = $1`, shopID).Scan(&shopUserID); err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return &errs.Error{Code: errs.NotFound, Message: "shop not found"}
+		}
+		return errs.WrapCode(err, errs.Internal, "failed to get shop")
+	}
+	if shopUserID != string(uid) {
+		return &errs.Error{Code: errs.PermissionDenied, Message: "not the shop owner"}
+	}
+	msg := ""
+	if params != nil && params.Message != "" {
+		msg = params.Message
+	}
+	_, err := s.db.Exec(ctx, `UPDATE shops SET last_theme_error = $2, updated_at = NOW() WHERE id = $1`, shopID, msg)
+	if err != nil {
+		return errs.WrapCode(err, errs.Internal, "failed to save theme render error")
+	}
+	return nil
+}
+
+// ReportThemeRenderErrorParams — body for reporting a theme render error.
+type ReportThemeRenderErrorParams struct {
+	Message string `json:"message"`
+}
+
+// GetThemeRenderError returns the last theme render error for the shop (if any). Used by the design-theme flow so the AI can fix it.
+//
+//encore:api public method=GET path=/shops/:shopID/theme-render-error
+func (s *Service) GetThemeRenderError(ctx context.Context, shopID string) (*ThemeRenderErrorResponse, error) {
+	var msg *string
+	err := s.db.QueryRow(ctx, `SELECT last_theme_error FROM shops WHERE id = $1`, shopID).Scan(&msg)
+	if err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return nil, &errs.Error{Code: errs.NotFound, Message: "shop not found"}
+		}
+		return nil, errs.WrapCode(err, errs.Internal, "failed to get theme render error")
+	}
+	if msg != nil && *msg == "" {
+		msg = nil
+	}
+	return &ThemeRenderErrorResponse{Message: msg}, nil
 }

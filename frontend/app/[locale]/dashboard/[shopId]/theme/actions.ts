@@ -205,3 +205,10 @@ export async function resetShopToTheme (
     return { error: message }
   }
 }
+
+/** Report theme preview render error so the design AI can see and fix it (e.g. missing component). */
+export async function reportThemeRenderError (shopId: string, message: string) {
+  const client = await getClient()
+  if (!client) return
+  await client.shops.ReportThemeRenderError(shopId, { message })
+}

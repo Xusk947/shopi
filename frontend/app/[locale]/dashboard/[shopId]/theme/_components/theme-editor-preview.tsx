@@ -17,6 +17,8 @@ type Props = {
   onEditorHover?: (key: string | null) => void
   onEditorSelect?: (key: string) => void
   onIframeMount?: (el: HTMLIFrameElement | null) => void
+  /** When the iframe reports a theme render error (e.g. missing component), report to backend so AI can fix. */
+  onRenderError?: (message: string) => void
 }
 
 export function ThemeEditorPreview ({
@@ -27,7 +29,8 @@ export function ThemeEditorPreview ({
   onReload,
   onEditorHover,
   onEditorSelect,
-  onIframeMount
+  onIframeMount,
+  onRenderError
 }: Props) {
   const [viewMode, setViewMode] = React.useState<ViewMode>('desktop')
 
@@ -36,7 +39,9 @@ export function ThemeEditorPreview ({
     if (!data || typeof data !== 'object') return
     if (data.type === 'theme-editor-hover') onEditorHover?.(data.key ?? null)
     else if (data.type === 'theme-editor-click') onEditorSelect?.(data.key)
-  }, [onEditorHover, onEditorSelect])
+    else if (data.type === 'theme-render-error' && typeof data.message === 'string') onRenderError?.(data.message)
+    else if (data.type === 'theme-render-ok') onRenderError?.('')
+  }, [onEditorHover, onEditorSelect, onRenderError])
 
   useEffect(() => {
     window.addEventListener('message', handleMessage)

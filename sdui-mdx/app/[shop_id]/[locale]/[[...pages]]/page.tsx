@@ -11,6 +11,7 @@ import {
 } from '@/lib/shop-api'
 import { buildMdxComponents } from './mdx-components'
 import { EditorBridge } from '@/components/editor-bridge'
+import { ThemePreviewMounted } from '@/components/theme-preview-mounted'
 
 export const revalidate = 60
 
@@ -94,6 +95,7 @@ export default async function ShopPage ({ params, searchParams }: Props) {
         components={components}
         options={{ scope }}
       />
+      {isEditorMode && <ThemePreviewMounted />}
     </>
   )
 }

@@ -199,6 +199,59 @@ func (s *Service) importThemeInternal(ctx context.Context, params *ImportThemePa
 	return s.getThemeByID(ctx, themeID)
 }
 
+// CloneThemeForShop creates a copy of the source theme (e.g. "nike") and returns
+// the new theme's ID. The new theme is named "shop-{shopID}" so each shop has its
+// own theme in the DB; edits to pages/components/translations then affect only that shop.
+func (s *Service) CloneThemeForShop(ctx context.Context, sourceThemeName, shopID string) (string, error) {
+	if err := s.EnsureDefaultThemes(ctx); err != nil {
+		return "", err
+	}
+	sourceID, err := s.themeIDByName(ctx, sourceThemeName)
+	if err != nil {
+		return "", err
+	}
+	var t ThemeRecord
+	err = s.db.QueryRow(ctx, `
+		SELECT id, name, primary_color, background_color, accent_color, text_color, text_muted_color, font_heading, font_body, header_style, border_radius, created_at, updated_at
+		FROM themes WHERE id = $1
+	`, sourceID).Scan(&t.ID, &t.Name, &t.PrimaryColor, &t.BackgroundColor, &t.AccentColor, &t.TextColor, &t.TextMutedColor, &t.FontHeading, &t.FontBody, &t.HeaderStyle, &t.BorderRadius, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		return "", errs.WrapCode(err, errs.Internal, "failed to get source theme")
+	}
+	now := time.Now()
+	newID := uuid.New().String()
+	newName := "shop-" + shopID
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO themes (id, name, primary_color, background_color, accent_color, text_color, text_muted_color, font_heading, font_body, header_style, border_radius, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+	`, newID, newName, t.PrimaryColor, t.BackgroundColor, t.AccentColor, t.TextColor, t.TextMutedColor, t.FontHeading, t.FontBody, t.HeaderStyle, t.BorderRadius, now)
+	if err != nil {
+		return "", errs.WrapCode(err, errs.Internal, "failed to create theme copy")
+	}
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO theme_pages (id, theme_id, route, name, mdx_body, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, route, name, mdx_body, $2, $2 FROM theme_pages WHERE theme_id = $3
+	`, newID, now, sourceID)
+	if err != nil {
+		return "", errs.WrapCode(err, errs.Internal, "failed to copy theme pages")
+	}
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO theme_components (id, theme_id, component_key, mdx_body, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, component_key, mdx_body, $2, $2 FROM theme_components WHERE theme_id = $3
+	`, newID, now, sourceID)
+	if err != nil {
+		return "", errs.WrapCode(err, errs.Internal, "failed to copy theme components")
+	}
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO theme_translations (theme_id, locale, key, value, created_at, updated_at)
+		SELECT $1, locale, key, value, NOW(), NOW() FROM theme_translations WHERE theme_id = $2
+	`, newID, sourceID)
+	if err != nil {
+		return "", errs.WrapCode(err, errs.Internal, "failed to copy theme translations")
+	}
+	return newID, nil
+}
+
 // EnsureDefaultThemes ensures that built-in themes (like "nike") exist. It only
 // imports from disk when the theme is missing (first-time bootstrap). If the
 // theme already exists (e.g. after bot or user edits), it is left unchanged so
@@ -409,14 +462,14 @@ func (s *Service) activeThemeNameForShop(ctx context.Context, shopID string) (st
 	return themeName, nil
 }
 
-// ListThemes returns all theme names.
+// ListThemes returns template theme names (e.g. "nike"). Per-shop clones (name like "shop-%") are excluded so the theme picker only shows templates.
 //
 //encore:api public method=GET path=/themes
 func (s *Service) ListThemes(ctx context.Context) (*ListThemesResponse, error) {
 	if err := s.EnsureDefaultThemes(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT id, name FROM themes ORDER BY name`)
+	rows, err := s.db.Query(ctx, `SELECT id, name FROM themes WHERE name NOT LIKE 'shop-%' ORDER BY name`)
 	if err != nil {
 		return nil, errs.WrapCode(err, errs.Internal, "failed to list themes")
 	}

@@ -937,6 +937,10 @@ export namespace shops {
         "theme_name": string
     }
 
+    export interface ReportThemeRenderErrorParams {
+        message: string
+    }
+
     export interface Shop {
         id: string
         "user_id": string
@@ -1104,6 +1108,7 @@ export namespace shops {
             this.ListThemeTranslations = this.ListThemeTranslations.bind(this)
             this.ListThemes = this.ListThemes.bind(this)
             this.ListUserShops = this.ListUserShops.bind(this)
+            this.ReportThemeRenderError = this.ReportThemeRenderError.bind(this)
             this.SetShopTheme = this.SetShopTheme.bind(this)
             this.UpdateShop = this.UpdateShop.bind(this)
             this.UpdateTheme = this.UpdateTheme.bind(this)
@@ -1228,6 +1233,13 @@ export namespace shops {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/user/shops`)
             return await resp.json() as ListUserShopsResponse
+        }
+
+        /**
+         * ReportThemeRenderError stores the last theme preview error so the design AI can fix it.
+         */
+        public async ReportThemeRenderError(shopID: string, params: ReportThemeRenderErrorParams): Promise<void> {
+            await this.baseClient.callTypedAPI("POST", `/shops/${encodeURIComponent(shopID)}/theme-render-error`, JSON.stringify(params))
         }
 
         /**

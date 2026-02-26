@@ -12,7 +12,7 @@ import {
   STOREFRONT_URL
 } from './_components'
 import type { ThemeEditorLayoutProps, Selection, MdxModalPayload } from './_components'
-import { updateThemeVisual, updateThemePage, updateThemeComponent } from './actions'
+import { updateThemeVisual, updateThemePage, updateThemeComponent, reportThemeRenderError } from './actions'
 import { toast } from 'sonner'
 
 type MdxModalState = {
@@ -256,6 +256,7 @@ export function ThemeEditorLayout ({
               onEditorHover={handlePreviewHover}
               onEditorSelect={handlePreviewSelect}
               onIframeMount={el => { iframeRef.current = el }}
+              onRenderError={msg => { reportThemeRenderError(shopId, msg) }}
             />
           </Panel>
 

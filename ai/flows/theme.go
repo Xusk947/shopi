@@ -3,10 +3,12 @@ package flows
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
-	"encore.app/ai/tools"
 	"encore.app/ai/core"
+	"encore.app/ai/tools"
+	"encore.app/shops"
 	"github.com/firebase/genkit/go/ai"
 	gcore "github.com/firebase/genkit/go/core"
 	"github.com/firebase/genkit/go/genkit"
@@ -39,13 +41,20 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 				ctx = tools.WithShopID(ctx, input.ShopID)
 			}
 
+			// So the AI can fix MDX/component errors (e.g. "Expected component `Products` to be defined").
+			query := input.Query
+			if input.ShopID != "" {
+				if resp, err := shops.GetThemeRenderError(ctx, input.ShopID); err == nil && resp != nil && resp.Message != nil && *resp.Message != "" {
+					query = fmt.Sprintf("[Theme preview reported this error — please fix it:\n%s]\n\n%s", *resp.Message, query)
+				}
+			}
+
 			prompt := genkit.LookupPrompt(g, promptNameDesignTheme)
 			if prompt == nil {
 				return ThemeFlowOutput{}, nil
 			}
 
 			// Add page context to the query when present
-			query := input.Query
 			if input.PageContext != nil {
 				ctxStr := "\n[Page context: " + input.PageContext.Type
 				if input.PageContext.Route != "" {
