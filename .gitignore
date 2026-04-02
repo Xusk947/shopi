@@ -5,11 +5,18 @@ encore.gen.cue
 /encore.gen
 .pnpm-store
 .genkit
+.env
+.env.local
+.DS_Store
+**/.DS_Store
+.xdg/
+.encore-home/
 
 # Rust embedder (models + build + inspect output)
 rust-embed-service/target/
 rust-embed-service/models/
 rust-embed-service/output/
+rust-embed-service/cache_*.db
 *.onnx
 
 # Test assets and output

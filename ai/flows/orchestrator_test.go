@@ -7,7 +7,6 @@ import (
 	"encore.app/ai/core"
 )
 
-
 // TestExecuteRoutedTasks_unit checks that runners are invoked for a task list (no model calls).
 func TestExecuteRoutedTasks_unit(t *testing.T) {
 	designRunner := &mockRunner{task: ""}
@@ -21,7 +20,7 @@ func TestExecuteRoutedTasks_unit(t *testing.T) {
 	}
 	n, err := ExecuteRoutedTasks(context.Background(), "", routing.Tasks,
 		map[string]TaskRunner{"design": designRunner, "general": fallbackRunner},
-		fallbackRunner, func(ctx context.Context, chunk []byte) error { return nil }, nil, nil, nil)
+		fallbackRunner, func(ctx context.Context, chunk []byte) error { return nil }, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -37,7 +36,7 @@ type mockRunner struct {
 	task string
 }
 
-func (m *mockRunner) Run(ctx context.Context, query string, shopID string, onToken core.StreamCallback, imageParts []ImagePart, imageIDs []string, history []core.Message) error {
+func (m *mockRunner) Run(ctx context.Context, query string, shopID string, onToken core.StreamCallback, imageParts []ImagePart, imageIDs []string, history []core.Message, pageContext *core.PageContext) error {
 	m.task = query
 	return nil
 }
