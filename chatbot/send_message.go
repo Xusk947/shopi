@@ -16,7 +16,7 @@ import (
 
 const contextMaxChars = 100_000
 
-// aiStreamRequest — body for POST to ai internal stream.
+// aiStreamRequest -  body for POST to ai internal stream.
 type aiStreamRequest struct {
 	Query       string       `json:"query"`
 	ShopID      string       `json:"shop_id,omitempty"`
@@ -157,25 +157,35 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 				}
 				_ = json.Unmarshal([]byte(data), &done)
 				tasksCompleted = done.TasksCompleted
+			case "agent_step":
+				var ae struct {
+					Agent string `json:"agent"`
+					Task  string `json:"task"`
+				}
+				if json.Unmarshal([]byte(data), &ae) == nil {
+					_ = writeWSEnvelope(conn, ctx, EnvelopeAgentStep(ae.Agent, ae.Task))
+				}
 			case "tool_start":
 				var te struct {
-					ToolName string `json:"tool_name"`
-					Input    string `json:"input"`
+					ToolName  string `json:"tool_name"`
+					Input     string `json:"input"`
+					AgentType string `json:"agent_type"`
 				}
 				if json.Unmarshal([]byte(data), &te) == nil {
 					toolCalls = append(toolCalls, HistoryToolCall{Name: te.ToolName, Input: te.Input})
-					_ = writeWSEnvelope(conn, ctx, EnvelopeToolStart(te.ToolName, te.Input))
+					_ = writeWSEnvelope(conn, ctx, EnvelopeToolStart(te.ToolName, te.Input, te.AgentType))
 				}
 			case "tool_result":
 				var te struct {
-					ToolName string `json:"tool_name"`
-					Output   string `json:"output"`
+					ToolName  string `json:"tool_name"`
+					Output    string `json:"output"`
+					AgentType string `json:"agent_type"`
 				}
 				if json.Unmarshal([]byte(data), &te) == nil {
 					if len(toolCalls) > 0 {
 						toolCalls[len(toolCalls)-1].Result = te.Output
 					}
-					_ = writeWSEnvelope(conn, ctx, EnvelopeToolResult(te.ToolName, te.Output))
+					_ = writeWSEnvelope(conn, ctx, EnvelopeToolResult(te.ToolName, te.Output, te.AgentType))
 				}
 			default:
 				var chunk string
@@ -191,14 +201,14 @@ func runSendMessage(conn *websocket.Conn, ctx context.Context, s *Service, userI
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		msg := "Соединение с ИИ оборвалось. Попробуйте отправить сообщение ещё раз."
+		msg := "The connection was interrupted. Please try sending the message again."
 		if fullText.Len() > 0 || len(toolCalls) > 0 {
-			// Partial response — save it so user doesn't lose context (tool blocks stay visible)
+			// Partial response -  save it so user doesn't lose context (tool blocks stay visible)
 			assistantContent := fullText.String()
-			// Don't save "(ответ оборвался)" as message text — error is already in the error envelope;
+			// Don't save a "response truncated" marker as message text -  the error is already in the error envelope;
 			// empty content shows only tool cards without a redundant bubble.
 			_, _, _ = s.AddMessage(ctx, p.ChatID, "assistant", assistantContent, nil, toolCalls)
-			msg = "Ответ оборвался до конца. Часть ответа сохранена. Попробуйте отправить снова."
+			msg = "The response was cut off. A partial response was saved. Please try sending again."
 		}
 		_ = writeWSEnvelope(conn, ctx, EnvelopeError(msg))
 		return

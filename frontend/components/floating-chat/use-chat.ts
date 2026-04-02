@@ -14,11 +14,12 @@ import type {
   HistoryMessage,
   SendMessagePayload,
   TextChunkPayload,
+  AgentStepPayload,
   ToolStartPayload,
   ToolResultPayload,
   ErrorPayload,
 } from '@/lib/chat-ws'
-import Client, { Local } from '@/lib/client'
+import { api } from '@/lib/api'
 import {
   loadChats,
   saveChatsToStorage,
@@ -108,6 +109,9 @@ export function useChat(shopId: string) {
   const [streamingToolCalls, setStreamingToolCalls] = useState<
     Array<{ name: string; input?: string; result?: string; agent?: ToolCall['agent'] }>
   >([])
+  const [streamingAgentSteps, setStreamingAgentSteps] = useState<
+    Array<{ agent: string; task: string }>
+  >([])
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null)
   const [pageContext, setPageContext] = useState<SendMessagePayload['page_context']>()
   const [reconnectAttempt, setReconnectAttempt] = useState(0)
@@ -147,7 +151,7 @@ export function useChat(shopId: string) {
 
   useEffect(() => {
     prevOpenRef.current = open
-    // By default no chat is selected — the new chat state is shown
+    // By default no chat is selected -  the new chat state is shown
   }, [open])
 
   useEffect(() => {
@@ -243,9 +247,6 @@ export function useChat(shopId: string) {
   const uploadChatImages = useCallback(
     async (files: File[]): Promise<string[]> => {
       if (!shopId || files.length === 0) return []
-      const token = getTokenFromCookie()
-      if (!token) return []
-      const client = new Client(Local, { auth: token })
       const ids: string[] = []
       const maxTotal = MAX_CHAT_IMAGES - pendingImageIds.length
       const toUpload = files.slice(0, Math.min(maxTotal, 10))
@@ -254,7 +255,7 @@ export function useChat(shopId: string) {
         if (!file.type.startsWith('image/')) continue
         try {
           const { upload_url: uploadUrl, session_id: sessionId } =
-            await client.media.CreateUploadURL({
+            await api.media.CreateUploadURL({
               shop_id: shopId,
               filename: file.name,
               mime_type: file.type,
@@ -266,7 +267,7 @@ export function useChat(shopId: string) {
             headers: { 'Content-Type': file.type },
           })
           if (!putRes.ok) continue
-          const { media } = await client.media.CompleteUpload({
+          const { media } = await api.media.CompleteUpload({
             session_id: sessionId,
             original_filename: file.name,
             alt_text: file.name,
@@ -376,6 +377,7 @@ export function useChat(shopId: string) {
     setStreamingContent('')
     toolCallsRef.current = []
     setStreamingToolCalls([])
+    setStreamingAgentSteps([])
     streamMsgIdRef.current = generateId()
     const chatIdForResponse = optimisticChat.id
     const streamingForChatIdRef = { current: chatIdForResponse }
@@ -416,6 +418,14 @@ export function useChat(shopId: string) {
               return next
             })
             setActiveId(serverId)
+          }
+          break
+        }
+
+        case WS_SERVER_EVENT.AGENT_STEP: {
+          const p = env.payload as AgentStepPayload
+          if (p?.agent != null && p?.task != null) {
+            setStreamingAgentSteps((prev) => [...prev, { agent: p.agent, task: p.task }])
           }
           break
         }
@@ -482,6 +492,7 @@ export function useChat(shopId: string) {
             toolCallsRef.current.length ? [...toolCallsRef.current] : undefined
           toolCallsRef.current = []
           setStreamingToolCalls([])
+          setStreamingAgentSteps([])
 
           const { plan: savedPlan, content: savedContent } = extractPlanFromContent(full)
           const targetChatId = streamingForChatIdRef.current ?? chatIdForResponse
@@ -534,6 +545,7 @@ export function useChat(shopId: string) {
           setStreaming(false)
           toolCallsRef.current = []
           setStreamingToolCalls([])
+          setStreamingAgentSteps([])
           const errMsg: ChatMessage = {
             id: generateId(),
             role: 'assistant',
@@ -589,6 +601,7 @@ export function useChat(shopId: string) {
     setThinking(false)
     toolCallsRef.current = []
     setStreamingToolCalls([])
+    setStreamingAgentSteps([])
   }, [])
 
   const newChat = useCallback(() => {
@@ -602,6 +615,7 @@ export function useChat(shopId: string) {
     setStreamingContent('')
     setStreaming(false)
     setThinking(false)
+    setStreamingAgentSteps([])
   }, [])
 
   // Handle incoming WS messages (chat_list, history, stream events)
@@ -650,6 +664,7 @@ export function useChat(shopId: string) {
     thinking,
     streamingContent,
     streamingToolCalls,
+    streamingAgentSteps,
     loadingHistoryId,
     scrollContainerRef,
     fileInputRef,

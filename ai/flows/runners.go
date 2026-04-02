@@ -6,13 +6,13 @@ import (
 	"encore.app/ai/core"
 )
 
-// TaskRunner выполняет одну задачу (запрос) в контексте магазина и стримит ответ через onToken.
-// imageParts — инлайн-части изображений (mime+base64) для мультимодального ввода; imageIDs — media ID для подстановки в create_product image_ids.
+// TaskRunner runs a single task (query) within a shop context and streams the response via onToken.
+// imageParts are inline image parts (mime+base64) for multimodal input; imageIDs are media IDs to pass into tools like create_product image_ids.
 type TaskRunner interface {
 	Run(ctx context.Context, query string, shopID string, onToken core.StreamCallback, imageParts []ImagePart, imageIDs []string, history []core.Message, pageContext *core.PageContext) error
 }
 
-// ThemeFlowRunner возвращает TaskRunner, который запускает ThemeFlow (design-theme промпт + инструменты темы).
+// ThemeFlowRunner returns a TaskRunner that runs ThemeFlow (design-theme prompt + theme tools).
 func ThemeFlowRunner(flow ThemeFlow) TaskRunner {
 	return &themeRunner{flow: flow}
 }
@@ -33,7 +33,7 @@ func (r *themeRunner) Run(ctx context.Context, query string, shopID string, onTo
 	return nil
 }
 
-// ProductFlowRunner возвращает TaskRunner для ProductFlow (product-shop промпт + инструменты каталога).
+// ProductFlowRunner returns a TaskRunner for ProductFlow (product-shop prompt + catalog tools).
 func ProductFlowRunner(flow ProductFlow) TaskRunner {
 	return &productRunner{flow: flow}
 }
@@ -54,7 +54,7 @@ func (r *productRunner) Run(ctx context.Context, query string, shopID string, on
 	return nil
 }
 
-// ShopRAGFlowRunner возвращает TaskRunner для ShopRAGFlow (shop-rag промпт + RAG контекст).
+// ShopRAGFlowRunner returns a TaskRunner for ShopRAGFlow (shop-rag prompt + RAG context).
 func ShopRAGFlowRunner(flow ShopRAGFlow) TaskRunner {
 	return &shopRAGRunner{flow: flow}
 }

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * SDUI Option Selector — compound components for MDX-first product variant selection.
+ * SDUI Option Selector -  compound components for MDX-first product variant selection.
  *
  * All business logic (URL building, variant matching, selected state) lives here in TypeScript.
  * All visual design (classes, layout, markup) lives in the theme's MDX files.
@@ -152,7 +152,7 @@ export function OptionList ({
 
 /**
  * Wraps the markup for a single option group (e.g. Color, Size).
- * Gets its data from `OptionGroupCtx` — just a layout wrapper, no logic.
+ * Gets its data from `OptionGroupCtx` -  just a layout wrapper, no logic.
  */
 export function OptionGroup ({
   children,
@@ -211,10 +211,10 @@ export function OptionValueList ({
  * If no `children` are provided, the option value text is rendered automatically.
  *
  * Props:
- *   className       — always applied
- *   activeClassName — applied when this value is currently selected
- *   inactiveClassName — applied when not selected
- *   children        — optional inner markup; defaults to the value text
+ *   className       -  always applied
+ *   activeClassName -  applied when this value is currently selected
+ *   inactiveClassName -  applied when not selected
+ *   children        -  optional inner markup; defaults to the value text
  */
 export function OptionValueLink ({
   className,

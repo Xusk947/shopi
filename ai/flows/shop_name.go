@@ -14,20 +14,20 @@ import (
 const shopNameFlowName = "shop-name"
 const promptNameShopName = "shop-name"
 
-// ShopNameInput — input for step 2 (query + intent from step 1).
+// ShopNameInput -  input for step 2 (query + intent from step 1).
 type ShopNameInput struct {
-	Query  string               `json:"query"`
-	Intent AnalyzeIntentOutput   `json:"intent"`
+	Query  string              `json:"query"`
+	Intent AnalyzeIntentOutput `json:"intent"`
 }
 
-// shopNamePromptInput — typed input for the shop-name prompt (schema: query, intent_niche, intent_style).
+// shopNamePromptInput -  typed input for the shop-name prompt (schema: query, intent_niche, intent_style).
 type shopNamePromptInput struct {
 	Query       string `json:"query"`
 	IntentNiche string `json:"intent_niche"`
 	IntentStyle string `json:"intent_style"`
 }
 
-// ShopNameFlow — non-streaming flow: returns name and slug.
+// ShopNameFlow -  non-streaming flow: returns name and slug.
 type ShopNameFlow = *gcore.Flow[ShopNameInput, ShopNameOutput, struct{}]
 
 // DefineShopNameFlow creates the flow: prompt shop-name, parse JSON output.
@@ -49,7 +49,7 @@ func DefineShopNameFlow(g *genkit.Genkit) ShopNameFlow {
 			if err != nil {
 				return ShopNameOutput{}, err
 			}
-			jsonStr := extractJSONObject(strings.TrimSpace(resp.Text()))
+			jsonStr := ExtractJSONObject(strings.TrimSpace(resp.Text()))
 			if jsonStr == "" {
 				return ShopNameOutput{}, nil
 			}

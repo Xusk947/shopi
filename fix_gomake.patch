@@ -1,0 +1,22 @@
+--- gomake.yml
++++ gomake.yml
+@@ -46,13 +46,11 @@
+   script:
+-    - |
+-      set -e
+-      echo "Running batch inference on routerEvalFlow..."
+-      genkit flow:batchRun routerEvalFlow ./ai/evals/orchestrator-eval-20.json
+-      echo "Extracting evaluation dataset..."
+-      genkit eval:extractData routerEvalFlow --maxRows 20 --output ./ai/evals/router-eval-dataset.json
+-      echo "Merging reference data..."
+-      node ./ai/evals/merge.js
+-      echo "Running evaluation..."
+-      GENKIT_TELEMETRY_SERVER=none genkit eval:run ./ai/evals/router-eval-dataset.json --evaluators custom/orchestrator
+-      echo "Done!"
++    - echo "Running batch inference on routerEvalFlow..." && genkit flow:batchRun routerEvalFlow ./ai/evals/orchestrator-eval-20.json
++    - echo "Extracting evaluation dataset..." && genkit eval:extractData routerEvalFlow --maxRows 20 --output ./ai/evals/router-eval-dataset.json
++    - echo "Merging reference data..." && node ./ai/evals/merge.js
++    - echo "Running evaluation..." && GENKIT_TELEMETRY_SERVER=none genkit eval:run ./ai/evals/router-eval-dataset.json --evaluators custom/orchestrator
++    - echo "Done!"
+ 
+ frontend-dev:

@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,11 +21,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// testPNG returns the bytes from media/testdata/sample.png (or media/sample.png) if it exists,
+const (
+	TestFileName = "sample.jpg"
+)
+
+// testPNG returns the bytes from media/testdata/TestFileName (or media/TestFileName) if it exists,
 // otherwise generates a valid 100×100 RGBA PNG with a colour gradient.
 func testPNG(t *testing.T) []byte {
 	t.Helper()
-	for _, p := range []string{filepath.Join("testdata", "sample.png"), "sample.png"} {
+	for _, p := range []string{filepath.Join("testdata", TestFileName), TestFileName} {
 		if data, err := os.ReadFile(p); err == nil {
 			return data
 		}
@@ -69,7 +73,7 @@ func assertErrCode(t *testing.T, err error, code errs.ErrCode) {
 	}
 }
 
-// saveTestOutput writes data to testdata/output/<filename>. Не падает тест при ошибке (например CI).
+// saveTestOutput writes data to testdata/output/<filename>. It does not fail the test on errors (e.g. in CI).
 func saveTestOutput(t *testing.T, filename string, data []byte) {
 	t.Helper()
 	dir := filepath.Join("testdata", "output")
@@ -85,7 +89,7 @@ func saveTestOutput(t *testing.T, filename string, data []byte) {
 	t.Logf("saved test output: %s (%d bytes)", path, len(data))
 }
 
-// downloadCacheAndSave скачивает объект из MediaCache по ключу и сохраняет в testdata/output.
+// downloadCacheAndSave downloads an object from MediaCache by key and saves it into testdata/output.
 func downloadCacheAndSave(t *testing.T, ctx context.Context, cacheKey, filename string) {
 	t.Helper()
 	r := MediaCache.Download(ctx, cacheKey)
@@ -400,7 +404,7 @@ func TestCreateUploadURL_FileTooLarge(t *testing.T) {
 		ShopID:   shopID,
 		Filename: "big.png",
 		MimeType: "image/png",
-		FileSize: 2048, // 2 KB — exceeds the 1 KB limit
+		FileSize: 2048, // 2 KB -  exceeds the 1 KB limit
 	})
 	assertErrCode(t, err, errs.InvalidArgument)
 }
@@ -616,10 +620,10 @@ func TestGetOrCreateTransformedImage(t *testing.T) {
 	}
 }
 
-// ─── Sample PNG: реальное фото (размеры, качество, трансформы) ───────────────
+// ─── Sample PNG: real photo (dimensions, quality, transforms) ───────────────
 
-// TestSamplePNG_ProcessAndDimensions использует testdata/sample.png (или media/sample.png),
-// прогоняет полный пайплайн и проверяет размеры, наличие WebP и разумный размер файла.
+// TestSamplePNG_ProcessAndDimensions uses testdata/sample.png (or media/sample.png),
+// runs the full pipeline, and checks dimensions, WebP presence, and a reasonable output size.
 func TestSamplePNG_ProcessAndDimensions(t *testing.T) {
 	imgData := testPNG(t)
 	img, _, err := image.Decode(bytes.NewReader(imgData))
@@ -680,10 +684,10 @@ func TestSamplePNG_ProcessAndDimensions(t *testing.T) {
 	}
 }
 
-// TestSamplePNG_TransformsSizesAndFit проверяет ресайз в разных размерах и fit:
-// cover, contain, fill — для каждого проверяются размеры и размер файла в кэше.
-// Использует один media и последовательно вызывает трансформы (без подтестов),
-// чтобы не терять доступ к объектам в кэше в изолированном test env.
+// TestSamplePNG_TransformsSizesAndFit checks resizing across sizes and fit modes:
+// cover, contain, fill -  verifies dimensions and cached file size for each.
+// Uses a single media and runs transforms sequentially (no subtests) to keep access
+// to cached objects in an isolated test environment.
 func TestSamplePNG_TransformsSizesAndFit(t *testing.T) {
 	ctx := context.Background()
 	svc := newSvc()
@@ -728,7 +732,7 @@ func TestSamplePNG_TransformsSizesAndFit(t *testing.T) {
 		width   int
 		height  int
 		fit     string
-		expectW int // 0 = только проверяем что <= width/height (contain)
+		expectW int // 0 = only check that <= width/height (contain)
 		expectH int
 	}{
 		{"small square cover", 80, 80, "cover", 80, 80},
@@ -772,7 +776,7 @@ func TestSamplePNG_TransformsSizesAndFit(t *testing.T) {
 				t.Errorf("%s: contain dimensions %dx%d must be <= %dx%d", tt.name, cacheW, cacheH, tt.width, tt.height)
 			}
 		}
-		// Сохраняем кэш-результат трансформа в testdata/output для просмотра
+		// Save the cached transform result into testdata/output for inspection.
 		downloadCacheAndSave(t, ctx, key, "Transforms_"+strconv.Itoa(tt.width)+"x"+strconv.Itoa(tt.height)+"_"+tt.fit+".webp")
 	}
 }

@@ -13,7 +13,7 @@ import {
   removeItemAt
 } from '@/lib/cart-store'
 
-/** Стабильные значения для getServerSnapshot (SSR), чтобы избежать бесконечного цикла. */
+/** Stable values for getServerSnapshot (SSR) to avoid infinite loops. */
 const EMPTY_CART: CartItem[] = []
 const EMPTY_TOTAL = { totalItems: 0, totalPrice: 0 }
 
@@ -43,7 +43,7 @@ export function useCart () {
   return ctx
 }
 
-/** Provider: подписка на корзину, данные для MDX. */
+/** Provider: cart subscription and data for MDX. */
 export function CartProvider ({ children }: { children: React.ReactNode }) {
   const items = useSyncExternalStore(subscribe, getCart, () => EMPTY_CART)
   const { totalItems, totalPrice } = useSyncExternalStore(
@@ -63,9 +63,9 @@ export function CartProvider ({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Передаёт store корзины в MDX через render prop.
- * В MDX можно писать условную логику и итерации, имея доступ к items, totalItems, totalPrice, updateQuantity, removeItem.
- * Использование: <CartScope>{({ items, totalItems, totalPrice, updateQuantity, removeItem }) => ( ... )}</CartScope>
+ * Exposes the cart store to MDX via a render prop.
+ * MDX can implement conditional logic and iterations with access to items, totalItems, totalPrice, updateQuantity, removeItem.
+ * Usage: <CartScope>{({ items, totalItems, totalPrice, updateQuantity, removeItem }) => ( ... )}</CartScope>
  */
 export function CartScope ({
   children
@@ -76,21 +76,21 @@ export function CartScope ({
   return <>{children(cart)}</>
 }
 
-/** Пустая корзина — показывать только когда items.length === 0. */
+/** Empty cart -  only render when items.length === 0. */
 export function CartEmpty ({ children }: { children: React.ReactNode }) {
   const { items } = useCart()
   if (items.length > 0) return null
   return <>{children}</>
 }
 
-/** Контент когда в корзине есть товары. */
+/** Content when the cart has items. */
 export function CartHasItems ({ children }: { children: React.ReactNode }) {
   const { items } = useCart()
   if (items.length === 0) return null
   return <>{children}</>
 }
 
-/** Итератор: один ребёнок-шаблон, клонируется на каждый item с item, onPlus, onMinus, onRemove. */
+/** Iterator: one template child, cloned per item with item, onPlus, onMinus, onRemove. */
 export function CartItemList ({ children }: { children?: React.ReactNode }) {
   const { items, updateQuantity: update, removeItemAt: removeAt } = useCart()
   const template = React.Children.toArray(children)[0] as React.ReactElement<{
@@ -115,7 +115,7 @@ export function CartItemList ({ children }: { children?: React.ReactNode }) {
   )
 }
 
-/** Одна строка товара в таблице: превью (ссылка на товар), название (ссылка), кол-во +/- , сумма, удалить. */
+/** One table row: preview (product link), title (link), quantity +/- , total, remove. */
 export function CartItemRow ({
   item,
   onPlus,
@@ -199,7 +199,7 @@ export function CartItemRow ({
   )
 }
 
-/** Итог: кол-во и сумма. Лейблы из MDX. */
+/** Summary: item count and total price. Labels come from MDX. */
 export function CartTotal ({
   totalLabel = '',
   totalItemsLabel = '',
@@ -218,7 +218,7 @@ export function CartTotal ({
   )
 }
 
-/** Кнопка «Оформить заказ» / Buy. Только разметка, лейбл из MDX. */
+/** "Checkout" / Buy button. Markup only; label comes from MDX. */
 export function CartBuyButton ({
   label,
   className = '',
@@ -237,7 +237,7 @@ export function CartBuyButton ({
   )
 }
 
-/** Ссылка на корзину (для хедера). Работает без CartProvider — читает store напрямую. */
+/** Cart link (for the header). Works without CartProvider by reading the store directly. */
 export function CartLink ({
   href,
   label,

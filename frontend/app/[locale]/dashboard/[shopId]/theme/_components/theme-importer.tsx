@@ -25,7 +25,7 @@ export function ThemeImporter ({ shopId, currentThemeName, themesList, onDone }:
       if ('error' in res) {
         toast.error(res.error)
       } else {
-        toast.success(`Imported "${themeName}" — reloading…`)
+        toast.success(`Imported "${themeName}" -  reloading…`)
         setConfirmName(null)
         // Full page reload: theme pages/components changed, sidebar + preview both need fresh data
         setTimeout(() => window.location.reload(), 800)

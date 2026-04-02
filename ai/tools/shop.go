@@ -11,14 +11,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// CreateShopInput — вход для create_shop. Все поля для ИИ: название, описание, опционально slug.
+// CreateShopInput is the input for create_shop.
 type CreateShopInput struct {
 	Name        string `json:"name" jsonschema_description:"Shop display name"`
 	Description string `json:"description" jsonschema_description:"Short description of the shop"`
 	Slug        string `json:"slug" jsonschema_description:"URL slug (optional; derived from name if empty)"`
 }
 
-// UpdateShopInput — вход для update_shop. shop_id опционален — берётся из контекста сессии, если не передан или невалидный (например "default").
+// UpdateShopInput is the input for update_shop. shop_id is optional and can be taken from context when omitted or invalid (e.g. "default").
 type UpdateShopInput struct {
 	ShopID      string  `json:"shop_id,omitempty" jsonschema_description:"ID of the shop to update (optional; use current store from context if omitted)"`
 	Name        *string `json:"name,omitempty" jsonschema_description:"New shop name"`

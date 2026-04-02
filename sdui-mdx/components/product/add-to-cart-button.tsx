@@ -29,7 +29,7 @@ function useAddToCart () {
   return useContext(AddToCartContext)
 }
 
-/** Provider: логика корзины. cartQuantity = сколько этого варианта в корзине (0 → кнопка, >0 → степпер). */
+/** Provider: cart logic. cartQuantity = quantity of this variant in cart (0 → button, >0 → stepper). */
 export function AddToCart ({
   variant,
   productId,
@@ -94,7 +94,7 @@ export function AddToCart ({
   )
 }
 
-/** Показываем только когда в корзине 0 — кнопка «Добавить в корзину». */
+/** Only render when cart quantity is 0 -  "Add to cart" button. */
 export function AddToCartWhenEmpty ({ children }: { children: React.ReactNode }) {
   const ctx = useAddToCart()
   if (!ctx || ctx.cartQuantity > 0) return null
@@ -104,7 +104,7 @@ export function AddToCartWhenEmpty ({ children }: { children: React.ReactNode })
   return React.cloneElement(c, { onClick: ctx.addOne })
 }
 
-/** Показываем только когда в корзине > 0 — степпер (минус / кол-во / плюс). */
+/** Only render when cart quantity > 0 -  stepper (minus / qty / plus). */
 export function AddToCartWhenAdded ({ children }: { children: React.ReactNode }) {
   const ctx = useAddToCart()
   if (!ctx || ctx.cartQuantity === 0) return null
@@ -119,7 +119,7 @@ function firstElementChild (children: React.ReactNode): React.ReactElement | nul
   return found
 }
 
-/** Слот: кнопка минус в степпере. */
+/** Slot: minus button in the stepper. */
 export function AddToCartStepperMinus ({ children }: { children: React.ReactNode }) {
   const ctx = useAddToCart()
   if (!ctx) return null
@@ -129,7 +129,7 @@ export function AddToCartStepperMinus ({ children }: { children: React.ReactNode
   return React.cloneElement(c, { onClick: ctx.decrease, type: 'button' })
 }
 
-/** Слот: отображает текущее количество в корзине. */
+/** Slot: renders the current cart quantity. */
 export function AddToCartStepperQuantity ({ children }: { children?: React.ReactNode }) {
   const ctx = useAddToCart()
   if (!ctx) return null
@@ -141,7 +141,7 @@ export function AddToCartStepperQuantity ({ children }: { children?: React.React
   return <span>{ctx.cartQuantity}</span>
 }
 
-/** Слот: кнопка плюс в степпере. */
+/** Slot: plus button in the stepper. */
 export function AddToCartStepperPlus ({ children }: { children: React.ReactNode }) {
   const ctx = useAddToCart()
   if (!ctx) return null

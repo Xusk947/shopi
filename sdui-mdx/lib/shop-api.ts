@@ -7,6 +7,9 @@ const api = new Client(baseURL)
 
 const CACHE_REVALIDATE = 60
 
+/** Paths for mock product images (theme editor when shop has no products). Put 1.jpg, 2.jpg in public/mock-product-images/. */
+export const MOCK_PRODUCT_IMAGE_PATHS = ['/mock-product-images/1.jpg', '/mock-product-images/2.jpg'] as const
+
 export async function getShop (shopId: string): Promise<shops.Shop | null> {
   try {
     return await api.shops.GetShop(shopId)
@@ -143,11 +146,15 @@ export async function resolveProductScope (
     if (withPrice) selectedVariant = withPrice
   }
 
-  // Изображения выбранного варианта (у каждого варианта, напр. цвет, свой набор картинок)
-  const imageIds = selectedVariant?.image_ids?.length
-    ? selectedVariant.image_ids
-    : product.image_ids ?? []
-  const imageUrls = await fetchImageUrls(imageIds)
+  // Images for the selected variant (each variant, e.g. color, can have its own set of images).
+  // For the mock product without image_ids, use images from public/mock-product-images/.
+  const isMockProduct = product.id === 'no-product'
+  const hasNoImages = !product.image_ids?.length && !selectedVariant?.image_ids?.length
+  const imageUrls: string[] = isMockProduct && hasNoImages
+    ? [...MOCK_PRODUCT_IMAGE_PATHS]
+    : await fetchImageUrls(
+        selectedVariant?.image_ids?.length ? selectedVariant.image_ids : product.image_ids ?? []
+      )
   const imageUrl = imageUrls[0] ?? null
 
   const productBaseUrl = `/${shopId}/${locale}/products/${product.id}`

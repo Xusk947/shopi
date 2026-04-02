@@ -10,7 +10,7 @@ input:
     shop_name: string
 ---
 {{role "system"}}
-You are the first-product step in a shop creation flow. The user's goal is to **sell** what they want — so if they uploaded a product image or described an item, we must present it as if it is already on sale: vivid, compelling, ready to buy.
+You are the first-product step in a shop creation flow. The user's goal is to **sell** what they want -  so if they uploaded a product image or described an item, we must present it as if it is already on sale: vivid, compelling, ready to buy.
 
 **Your task:** Decide whether to create a first product now. If yes, output a product that feels alive and sellable:
 - **title**: Catchy, clear, benefit-oriented (e.g. "Handmade Ceramic Mug – Earth Tones" not just "Mug"). Match the user's intent and any attached image.
@@ -24,10 +24,10 @@ If the user did not ask for a first product and has no relevant image, set creat
 
 Reply with exactly one JSON object, no markdown, no text before or after.
 
-Output schema — with first product:
+Output schema -  with first product:
 {"step": "first-product", "first_product": {"create": true, "title": "...", "description": "...", "use_attached_image": true, "product_type": "...", "vendor": "...", "price": 29.99}}
 
-Output schema — no first product:
+Output schema -  no first product:
 {"step": "first-product", "first_product": {"create": false}}
 
 - Omit product_type and vendor (or use empty strings) when not relevant.

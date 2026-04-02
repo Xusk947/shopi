@@ -87,7 +87,7 @@ func (s *Service) ServeImage(w http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
 	mediaID := req.PathValue("mediaID")
 	if mediaID == "" {
-		// Raw endpoint: PathValue может не заполняться — достаём ID из пути вручную.
+		// Raw endpoint: PathValue may be empty, so extract the ID from the path manually.
 		path := strings.TrimPrefix(req.URL.Path, "/cdn/")
 		if i := strings.Index(path, "?"); i >= 0 {
 			path = path[:i]
@@ -130,7 +130,7 @@ func (s *Service) ServeImage(w http.ResponseWriter, req *http.Request) {
 	}
 
 	// Stream the original file directly from MediaOriginals.
-	// We always have the original — it was uploaded there during CompleteUpload.
+	// We always have the original -  it was uploaded there during CompleteUpload.
 	r := MediaOriginals.Download(ctx, media.StorageKey)
 	defer r.Close()
 

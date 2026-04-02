@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import { authClient } from "@/lib/auth-client"
 import { useRouter, useParams } from "next/navigation"
@@ -23,72 +23,78 @@ import {
 } from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
-import Client, { Local } from "@/lib/client"
-import type { shops, products } from "@/lib/client"
+import { api } from "@/lib/api"
+import type { products } from "@/lib/client"
 import { getCdnImageUrl } from "@/lib/chat-ws"
+import { useShopData } from "@/lib/shop-data-context"
 
-type Shop = shops.Shop
 type Product = products.Product
 
 export default function ShopManagePage() {
     const { data: session, isPending } = authClient.useSession()
+    const { activeShop, allShops, loading: shopLoading } = useShopData()
     const router = useRouter()
     const params = useParams()
     const locale = params.locale as string
     const shopId = params.shopId as string
     const t = useTranslations('ShopManage')
 
-    const [shop, setShop] = useState<Shop | null>(null)
     const [products, setProducts] = useState<Product[]>([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState("")
     const [productToDelete, setProductToDelete] = useState<Product | null>(null)
+    const lastFetchedShopIdRef = useRef<string | null>(null)
 
-    const encoreClient = new Client(Local, {
-        auth: () => session?.session.token || ""
-    })
+    // Shop comes from useShopData (no duplicate ListUserShops)
+    const shop = activeShop?.id === shopId ? activeShop : null
 
     useEffect(() => {
         if (!isPending && !session) {
             router.push(`/${locale}`)
-        } else if (session) {
-            fetchShopAndProducts()
+            return
         }
-    }, [session, isPending, router, locale, shopId])
+        if (!session || !shopId) return
+        // Shop not in list after useShopData loaded
+        if (!shopLoading && allShops.length > 0 && !allShops.some(s => s.id === shopId)) {
+            toast.error(t('shopNotFound'))
+            router.push(`/${locale}/dashboard`)
+            return
+        }
+        if (activeShop?.id !== shopId) return
 
-    const fetchShopAndProducts = async () => {
-        try {
-            const shopsData = await encoreClient.shops.ListUserShops()
-            const foundShop = shopsData.shops.find(s => s.id === shopId)
+        // One ListProducts fetch per shopId (ref avoids duplicate in Strict Mode)
+        if (lastFetchedShopIdRef.current === shopId) return
+        lastFetchedShopIdRef.current = shopId
 
-            if (!foundShop) {
-                toast.error(t('shopNotFound'))
-                router.push(`/${locale}/dashboard`)
-                return
+        const fetchProducts = async () => {
+            try {
+                const productsData = await api.products.ListProducts({
+                    ShopID: shopId,
+                    Status: "",
+                    Limit: 100,
+                    Offset: 0
+                })
+                setProducts(productsData.products || [])
+            } catch (err) {
+                console.error(err)
+                toast.error(t('loadError'))
+                lastFetchedShopIdRef.current = null
+            } finally {
+                setLoading(false)
             }
-
-            setShop(foundShop)
-
-            const productsData = await encoreClient.products.ListProducts({
-                ShopID: shopId,
-                Status: "",
-                Limit: 100,
-                Offset: 0
-            })
-            setProducts(productsData.products || [])
-        } catch (err) {
-            console.error(err)
-            toast.error(t('loadError'))
-        } finally {
-            setLoading(false)
         }
-    }
+        fetchProducts()
+    }, [session, isPending, router, locale, shopId, activeShop, shopLoading, allShops, t])
+
+    // Reset ref when navigating to another shop so we refetch
+    useEffect(() => {
+        return () => { lastFetchedShopIdRef.current = null }
+    }, [shopId])
 
     const refetchProducts = useCallback(async () => {
         if (!shopId || !session?.session?.token) return
-        const client = new Client(Local, { auth: () => session?.session?.token ?? "" })
         try {
-            const productsData = await client.products.ListProducts({
+            const productsData = await api.products.ListProducts({
                 ShopID: shopId,
                 Status: "",
                 Limit: 100,
@@ -121,7 +127,7 @@ export default function ShopManagePage() {
         // Actually, let's keep it simple and just use the same logic locally as it's a separate entry point.
         if (!shop) return
         try {
-            const response = await encoreClient.products.CreateProduct({
+            const response = await api.products.CreateProduct({
                 shop_id: shopId,
                 title: t('newProductTitle'),
                 description: "",
@@ -129,7 +135,8 @@ export default function ShopManagePage() {
                 vendor: "",
                 product_type: "",
                 tags: [],
-                image_ids: []
+                image_ids: [],
+                status: "draft"
             })
             toast.success(t('productCreated'))
             router.push(`/${locale}/dashboard/${shopId}/products/${response.product.id}/edit`)
@@ -142,7 +149,7 @@ export default function ShopManagePage() {
     const handleConfirmDelete = async () => {
         if (!productToDelete) return
         try {
-            await encoreClient.products.DeleteProduct(productToDelete.id)
+            await api.products.DeleteProduct(productToDelete.id)
             toast.success(t('productDeleted'))
             setProductToDelete(null)
             await refetchProducts()
@@ -152,7 +159,8 @@ export default function ShopManagePage() {
         }
     }
 
-    if (isPending || loading) {
+    const waitingForShop = session && shopId && !shop && shopLoading
+    if (isPending || loading || waitingForShop) {
         return (
             <div className="flex h-screen items-center justify-center bg-background">
                 <div className="flex flex-col items-center gap-4">

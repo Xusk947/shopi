@@ -11,15 +11,15 @@ import (
 	"github.com/coder/websocket"
 )
 
-// ChatWS — WebSocket для чата с ИИ. Общение через конверт: { "event": "...", "payload": { ... } }.
+// ChatWS is a WebSocket endpoint for chat. Messages use an envelope: { "event": "...", "payload": { ... } }.
 //
-// Клиент отправляет: event "chat", payload { "query": "...", "shop_id": "...", "history": [...] }.
-// Сервер отвечает: event "text_chunk" (payload.text), затем "done" (payload.tasks_completed) или "error" (payload.message).
+// Client sends: event "chat", payload { "query": "...", "shop_id": "...", "history": [...] }.
+// Server replies: event "text_chunk" (payload.text), then "done" (payload.tasks_completed) or "error" (payload.message).
 //
 //encore:api public raw method=GET path=/ai/chat/ws
 func ChatWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		InsecureSkipVerify: true, // для разработки; в проде лучше OriginPatterns
+		InsecureSkipVerify: true, // for development; use OriginPatterns in production
 	})
 	if err != nil {
 		return

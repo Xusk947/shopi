@@ -10,8 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Plus, Store, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
-import Client, { Local } from "@/lib/client"
-
+import { api } from "@/lib/api"
 import type { shops } from "@/lib/client"
 
 type Shop = shops.Shop
@@ -30,11 +29,6 @@ export default function DashboardPage() {
     name: ""
   })
 
-  // Start with loading state true to avoid flashing content before redirect
-  const encoreClient = new Client(Local, {
-    auth: () => session?.session.token || ""
-  })
-
   useEffect(() => {
     if (!isPending && !session) {
       router.push(`/${locale}`)
@@ -45,7 +39,7 @@ export default function DashboardPage() {
 
   const checkShopsAndRedirect = async () => {
     try {
-      const data = await encoreClient.shops.ListUserShops()
+      const data = await api.shops.ListUserShops()
       const userShops = data.shops || []
 
       if (userShops.length > 0) {
@@ -64,7 +58,7 @@ export default function DashboardPage() {
 
   const handleCreateShop = async () => {
     try {
-      const response = await encoreClient.shops.CreateShop({
+      const response = await api.shops.CreateShop({
         name: formData.name,
         description: "",
         slug: "",

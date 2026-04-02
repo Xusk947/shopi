@@ -9,7 +9,7 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 )
 
-// GetUploadURLInput — вход для get_upload_url.
+// GetUploadURLInput is the input for get_upload_url.
 type GetUploadURLInput struct {
 	ShopID   string `json:"shop_id" jsonschema_description:"Shop ID (required)"`
 	Filename string `json:"filename" jsonschema_description:"Original filename (e.g. image.png)"`
@@ -17,7 +17,7 @@ type GetUploadURLInput struct {
 	FileSize int64  `json:"file_size" jsonschema_description:"File size in bytes (required)"`
 }
 
-// CompleteUploadInput — вход для complete_upload.
+// CompleteUploadInput is the input for complete_upload.
 type CompleteUploadInput struct {
 	SessionID        string  `json:"session_id" jsonschema_description:"Session ID from get_upload_url response (required)"`
 	AltText          *string `json:"alt_text,omitempty" jsonschema_description:"Alt text for the image"`

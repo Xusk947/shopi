@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Image as ImageIcon, Upload, Filter, X, Copy, Trash2 } from "lucide-react"
 import type { products, media } from "@/lib/client"
-import Client, { Local } from "@/lib/client"
+import { api } from "@/lib/api"
 import { inheritVariantImages } from "./variant-utils"
 
 type ProductVariant = products.ProductVariant
@@ -33,10 +33,6 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
   const variantsRef = useRef(variants)
   variantsRef.current = variants
 
-  const encoreClient = new Client(Local, {
-    auth: () => token
-  })
-
   // Load images for variants that have them
   useEffect(() => {
     const loadImages = async () => {
@@ -52,7 +48,7 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
           if (currentIds !== newIds) {
             try {
               const images = await Promise.all(
-                variant.image_ids.map(id => encoreClient.media.GetMedia(id))
+                variant.image_ids.map(id => api.media.GetMedia(id))
               )
               imageMap[variant.id] = images
             } catch (err) {
@@ -170,7 +166,7 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
             const progressBase = (i / toUpload.length) * 100
             const progressSpan = 100 / toUpload.length
             setUploadProgress(prev => ({ ...prev, [variantId]: Math.round(progressBase + 0.1 * progressSpan) }))
-            const uploadUrlResponse = await encoreClient.media.CreateUploadURL({
+            const uploadUrlResponse = await api.media.CreateUploadURL({
               shop_id: shopId,
               filename: file.name,
               mime_type: file.type,
@@ -184,7 +180,7 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
             })
             if (!uploadResponse.ok) throw new Error('Storage upload failed')
             setUploadProgress(prev => ({ ...prev, [variantId]: Math.round(progressBase + 0.7 * progressSpan) }))
-            const completeResponse = await encoreClient.media.CompleteUpload({
+            const completeResponse = await api.media.CompleteUpload({
               session_id: uploadUrlResponse.session_id,
               alt_text: file.name,
               original_filename: file.name
@@ -196,7 +192,7 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
               const oldMediaId = existingImages[replaceIndex]?.id
               handleImageUpload(variantId, completeResponse.media, replaceIndex)
               if (oldMediaId) {
-                await encoreClient.media.DeleteMedia(oldMediaId)
+                await api.media.DeleteMedia(oldMediaId)
               }
             } else {
               uploadedMedia.push(completeResponse.media)
@@ -256,7 +252,7 @@ export function ProductVariants({ variants, options, onChange, shopId, token }: 
 
     if (mediaId) {
       try {
-        await encoreClient.media.DeleteMedia(mediaId)
+        await api.media.DeleteMedia(mediaId)
       } catch (err) {
         console.error('Failed to delete variant image:', err)
       }

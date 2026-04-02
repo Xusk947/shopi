@@ -6,6 +6,26 @@ import { cn } from '@/lib/utils'
 import type { shops } from '@/lib/client'
 import type { Selection } from './types'
 
+const THEME_TOOL_NAMES = new Set([
+  'get_theme_page',
+  'update_theme_page',
+  'get_theme_component',
+  'update_theme_component'
+])
+
+function pageDisplayLabel(route: string, name?: string | null): string {
+  const r = (route ?? '/').trim()
+  if (name && name.trim() && !THEME_TOOL_NAMES.has(name.trim())) {
+    return name
+  }
+  if (!r || r === '/') return 'Home'
+  const path = r.replace(/^\/|\/$/g, '')
+  if (!path) return 'Home'
+  const segment = path.split('/').pop() ?? path
+  const withSpaces = segment.replace(/-/g, ' ')
+  return withSpaces.charAt(0).toUpperCase() + withSpaces.slice(1)
+}
+
 type Props = {
   pages: shops.ThemePage[]
   components: shops.ThemeComponent[]
@@ -34,7 +54,7 @@ export function ThemeEditorSidebar ({
       <div className="flex-1 overflow-y-auto p-1" role="listbox" aria-label="Theme pages">
         {pages.map((p) => {
           const route = p.route ?? '/'
-          const label = p.name || route || '/'
+          const label = pageDisplayLabel(route, p.name)
           const isSelected = selection?.type === 'page' && selection.route === route
           return (
             <button

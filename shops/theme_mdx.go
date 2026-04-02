@@ -47,26 +47,26 @@ type ThemePage struct {
 
 // ThemeComponent is one MDX component (key + body), e.g. "shop/header".
 type ThemeComponent struct {
-	ID          string    `json:"id"`
-	ThemeID     string    `json:"theme_id"`
-	ComponentKey string   `json:"component_key"`
-	MdxBody     string    `json:"mdx_body"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID           string    `json:"id"`
+	ThemeID      string    `json:"theme_id"`
+	ComponentKey string    `json:"component_key"`
+	MdxBody      string    `json:"mdx_body"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // ThemeFull is theme + all pages + all components (for storefront).
 type ThemeFull struct {
-	Theme      ThemeRecord     `json:"theme"`
-	Pages      []ThemePage     `json:"pages"`
+	Theme      ThemeRecord      `json:"theme"`
+	Pages      []ThemePage      `json:"pages"`
 	Components []ThemeComponent `json:"components"`
 }
 
 // ImportThemeParams imports a theme from MDX (e.g. from folder themes/nike).
 type ImportThemeParams struct {
-	Name       string                   `json:"name"`
-	Visual     *ThemeVisualParams        `json:"visual,omitempty"`
-	Pages      []ImportThemePageItem     `json:"pages"`
+	Name       string                     `json:"name"`
+	Visual     *ThemeVisualParams         `json:"visual,omitempty"`
+	Pages      []ImportThemePageItem      `json:"pages"`
 	Components []ImportThemeComponentItem `json:"components"`
 }
 
@@ -252,106 +252,107 @@ func (s *Service) CloneThemeForShop(ctx context.Context, sourceThemeName, shopID
 	return newID, nil
 }
 
-// EnsureDefaultThemes ensures that built-in themes (like "nike") exist. It only
-// imports from disk when the theme is missing (first-time bootstrap). If the
-// theme already exists (e.g. after bot or user edits), it is left unchanged so
-// that edits are not overwritten on every ListThemes call.
-func (s *Service) EnsureDefaultThemes(ctx context.Context) error {
-	_, err := s.themeIDByName(ctx, "nike")
-	if err == nil {
-		return nil // theme already exists, do not overwrite
+// ResetShopToTheme overwrites the shop's theme with the given template: refreshes
+// the template from disk (themes/{targetName}/) when present, then copies its
+// pages, components and visual settings into the shop's theme. Auth required; caller must own the shop.
+//
+//encore:api auth method=POST path=/shops/:shopID/reset-theme
+func (s *Service) ResetShopToTheme(ctx context.Context, shopID string, params *ResetShopToThemeParams) error {
+	uid, ok := auth.UserID()
+	if !ok {
+		return &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
 	}
-	var e *errs.Error
-	if errors.As(err, &e) && e.Code == errs.NotFound {
-		return s.importNikeFromDisk(ctx)
+	var shopThemeID *string
+	var shopUserID string
+	err := s.db.QueryRow(ctx, `SELECT theme_id, user_id FROM shops WHERE id = $1`, shopID).Scan(&shopThemeID, &shopUserID)
+	if err != nil {
+		if errors.Is(err, sqldb.ErrNoRows) {
+			return &errs.Error{Code: errs.NotFound, Message: "shop not found"}
+		}
+		return errs.WrapCode(err, errs.Internal, "failed to get shop")
 	}
-	return err
+	if shopUserID != string(uid) {
+		return &errs.Error{Code: errs.PermissionDenied, Message: "not the shop owner"}
+	}
+	if shopThemeID == nil || *shopThemeID == "" {
+		return &errs.Error{Code: errs.InvalidArgument, Message: "shop has no theme"}
+	}
+	if params == nil || params.ThemeName == "" {
+		return &errs.Error{Code: errs.InvalidArgument, Message: "theme_name required"}
+	}
+	targetName := params.ThemeName
+
+	_ = s.refreshThemeFromDisk(ctx, targetName)
+	full, err := s.GetThemeFull(ctx, targetName)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now()
+	_, _ = s.db.Exec(ctx, `DELETE FROM theme_pages WHERE theme_id = $1`, *shopThemeID)
+	_, _ = s.db.Exec(ctx, `DELETE FROM theme_components WHERE theme_id = $1`, *shopThemeID)
+	for _, p := range full.Pages {
+		_, _ = s.db.Exec(ctx, `
+			INSERT INTO theme_pages (id, theme_id, route, name, mdx_body, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, NULLIF($3,''), $4, $5, $5)
+		`, *shopThemeID, p.Route, p.Name, p.MdxBody, now)
+	}
+	for _, c := range full.Components {
+		_, _ = s.db.Exec(ctx, `
+			INSERT INTO theme_components (id, theme_id, component_key, mdx_body, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, $4)
+		`, *shopThemeID, c.ComponentKey, c.MdxBody, now)
+	}
+
+	tr := &full.Theme
+	_, err = s.UpdateTheme(ctx, shopID, &UpdateThemeParams{
+		PrimaryColor:    &tr.PrimaryColor,
+		BackgroundColor: &tr.BackgroundColor,
+		AccentColor:     &tr.AccentColor,
+		TextColor:       &tr.TextColor,
+		TextMutedColor:  &tr.TextMutedColor,
+		FontHeading:     &tr.FontHeading,
+		FontBody:        &tr.FontBody,
+		HeaderStyle:     &tr.HeaderStyle,
+		BorderRadius:    &tr.BorderRadius,
+	})
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
-// importNikeFromDisk mirrors scripts/import-theme-nike.js in Go so that the
-// backend can self-bootstrap the default "nike" theme without a separate script.
-func (s *Service) importNikeFromDisk(ctx context.Context) error {
-	root, err := os.Getwd()
+type ResetShopToThemeParams struct {
+	ThemeName string `json:"theme_name"`
+}
+
+// RefreshThemeFromDiskParams is the body for RefreshThemeFromDisk.
+type RefreshThemeFromDiskParams struct {
+	ThemeName string `json:"theme_name"`
+}
+
+// RefreshThemeFromDisk re-reads a theme from themes/{theme_name}/ on disk and
+// overwrites that theme in the DB. Auth required. Returns NotFound if the directory does not exist.
+//
+//encore:api auth method=POST path=/admin/refresh-theme-from-disk
+func (s *Service) RefreshThemeFromDisk(ctx context.Context, params *RefreshThemeFromDiskParams) error {
+	if _, ok := auth.UserID(); !ok {
+		return &errs.Error{Code: errs.Unauthenticated, Message: "user not authenticated"}
+	}
+	if params == nil || params.ThemeName == "" {
+		return &errs.Error{Code: errs.InvalidArgument, Message: "theme_name required"}
+	}
+	return s.refreshThemeFromDisk(ctx, params.ThemeName)
+}
+
+// refreshThemeFromDisk loads a theme from disk (themes/{name}/) and overwrites it in the DB.
+func (s *Service) refreshThemeFromDisk(ctx context.Context, themeName string) error {
+	pages, components, themeDir, err := loadThemeFromDisk(themeName)
 	if err != nil {
-		return errs.WrapCode(err, errs.Internal, "failed to determine working directory")
+		return err
 	}
-	themeDir := filepath.Join(root, "themes", "nike")
-
-	// Collect pages.
-	pagesDir := filepath.Join(themeDir, "pages")
-	var pages []ImportThemePageItem
-	if entries, err := os.ReadDir(pagesDir); err == nil {
-		routeByFile := map[string]string{
-			"index":    "/",
-			"landing":  "/landing",
-			"cart":     "/cart",
-			"products": "/products",
-			"product":  "/products/:id",
-		}
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			if !strings.HasSuffix(e.Name(), ".mdx") {
-				continue
-			}
-			fullPath := filepath.Join(pagesDir, e.Name())
-			content, err := os.ReadFile(fullPath)
-			if err != nil {
-				return errs.WrapCode(err, errs.Internal, "failed to read nike page")
-			}
-			body := string(content)
-			route := parseNikeRoute(body)
-			key := strings.TrimSuffix(e.Name(), ".mdx")
-			if route == "" {
-				if mapped, ok := routeByFile[key]; ok {
-					route = mapped
-				} else {
-					route = "/" + key
-				}
-			}
-			pages = append(pages, ImportThemePageItem{
-				Route:   route,
-				Name:    key,
-				MdxBody: body,
-			})
-		}
-	}
-
-	// Collect components.
-	componentsDir := filepath.Join(themeDir, "components")
-	var components []ImportThemeComponentItem
-	err = filepath.WalkDir(componentsDir, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if !strings.HasSuffix(d.Name(), ".mdx") {
-			return nil
-		}
-		rel, err := filepath.Rel(componentsDir, path)
-		if err != nil {
-			return err
-		}
-		key := strings.TrimSuffix(filepath.ToSlash(rel), ".mdx")
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		components = append(components, ImportThemeComponentItem{
-			ComponentKey: key,
-			MdxBody:      string(content),
-		})
-		return nil
-	})
-	if err != nil && !os.IsNotExist(err) {
-		return errs.WrapCode(err, errs.Internal, "failed to walk nike components")
-	}
-
 	themeRec, err := s.importThemeInternal(ctx, &ImportThemeParams{
-		Name:       "nike",
+		Name:       themeName,
 		Pages:      pages,
 		Components: components,
 	})
@@ -361,9 +362,89 @@ func (s *Service) importNikeFromDisk(ctx context.Context) error {
 	return s.importThemeTranslationsFromDisk(ctx, themeRec.ID, themeDir)
 }
 
-// parseNikeRoute extracts `route: ...` from a frontmatter block if present.
-// It intentionally leaves the MDX body unchanged, mirroring the JS script.
-func parseNikeRoute(content string) string {
+// loadThemeFromDisk reads pages and components from themes/{themeName}/. Returns (pages, components, themeDir, nil)
+// or error if the directory does not exist or read fails. Route is taken from frontmatter or defaults to "/"+filename.
+func loadThemeFromDisk(themeName string) (pages []ImportThemePageItem, components []ImportThemeComponentItem, themeDir string, err error) {
+	root, err := os.Getwd()
+	if err != nil {
+		return nil, nil, "", errs.WrapCode(err, errs.Internal, "failed to determine working directory")
+	}
+	themeDir = filepath.Join(root, "themes", themeName)
+	st, err := os.Stat(themeDir)
+	if err != nil {
+		return nil, nil, "", &errs.Error{Code: errs.NotFound, Message: "theme directory not found: themes/" + themeName}
+	}
+	if !st.IsDir() {
+		return nil, nil, "", &errs.Error{Code: errs.NotFound, Message: "theme path is not a directory: themes/" + themeName}
+	}
+
+	pagesDir := filepath.Join(themeDir, "pages")
+	if entries, err := os.ReadDir(pagesDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".mdx") {
+				continue
+			}
+			fullPath := filepath.Join(pagesDir, e.Name())
+			content, err := os.ReadFile(fullPath)
+			if err != nil {
+				return nil, nil, "", errs.WrapCode(err, errs.Internal, "failed to read page")
+			}
+			body := string(content)
+			route := parseRouteFromFrontmatter(body)
+			key := strings.TrimSuffix(e.Name(), ".mdx")
+			if route == "" {
+				route = "/" + key
+			}
+			pages = append(pages, ImportThemePageItem{
+				Route:   route,
+				Name:    key,
+				MdxBody: body,
+			})
+		}
+	}
+
+	componentsDir := filepath.Join(themeDir, "components")
+	_ = filepath.WalkDir(componentsDir, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".mdx") {
+			return nil
+		}
+		rel, _ := filepath.Rel(componentsDir, path)
+		key := strings.TrimSuffix(filepath.ToSlash(rel), ".mdx")
+		content, readErr := os.ReadFile(path)
+		if readErr != nil {
+			err = errs.WrapCode(readErr, errs.Internal, "failed to read component")
+			return err
+		}
+		components = append(components, ImportThemeComponentItem{
+			ComponentKey: key,
+			MdxBody:      string(content),
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return pages, components, themeDir, nil
+}
+
+// EnsureDefaultThemes ensures that built-in themes (like "nike") exist. It only
+// imports from disk when the theme is missing (first-time bootstrap). If the
+// theme already exists, it is left unchanged so that edits are not overwritten.
+func (s *Service) EnsureDefaultThemes(ctx context.Context) error {
+	const defaultTheme = "nike"
+	_, err := s.themeIDByName(ctx, defaultTheme)
+	if err == nil {
+		return nil
+	}
+	var e *errs.Error
+	if errors.As(err, &e) && e.Code == errs.NotFound {
+		return s.refreshThemeFromDisk(ctx, defaultTheme)
+	}
+	return err
+}
+
+// parseRouteFromFrontmatter extracts `route: ...` from a frontmatter block if present.
+func parseRouteFromFrontmatter(content string) string {
 	frontmatterRe := regexp.MustCompile(`(?m)^---\r?\n([\s\S]*?)\r?\n---\r?\n?`)
 	m := frontmatterRe.FindStringSubmatch(content)
 	if len(m) < 2 {
@@ -378,20 +459,39 @@ func parseNikeRoute(content string) string {
 	return strings.TrimSpace(rm[1])
 }
 
+// parseDataFromFrontmatter extracts the value of "data: [...]" from a frontmatter block.
+// Returns empty string if not found (caller can use default).
+func parseDataFromFrontmatter(frontmatterBlock string) string {
+	dataRe := regexp.MustCompile(`(?m)^data:\s*\[([^\]]*)\]\s*$`)
+	m := dataRe.FindStringSubmatch(frontmatterBlock)
+	if len(m) < 2 {
+		return ""
+	}
+	return strings.TrimSpace(m[1])
+}
+
 // ensureRouteFrontmatter normalizes an MDX body so that it always starts
-// with a frontmatter block that declares the given route and at least a
-// basic data array. Any existing frontmatter is stripped first to avoid
-// duplicates or stale routes.
+// with a frontmatter block that declares the given route and a data array.
+// Any existing frontmatter is stripped first. The data array is preserved from
+// the original frontmatter if present; otherwise defaults to [shop].
 func ensureRouteFrontmatter(route string, body string) string {
-	frontmatterRe := regexp.MustCompile(`(?m)^---\r?\n[\s\S]*?\r?\n---\r?\n?`)
+	frontmatterRe := regexp.MustCompile(`(?m)^---\r?\n([\s\S]*?)\r?\n---\r?\n?`)
+	sub := frontmatterRe.FindStringSubmatch(body)
+	var dataLine string
+	if len(sub) >= 2 {
+		dataLine = parseDataFromFrontmatter(sub[1])
+	}
+	if dataLine == "" {
+		dataLine = "shop"
+	}
 	stripped := frontmatterRe.ReplaceAllString(body, "")
 	stripped = strings.TrimLeft(stripped, "\n")
 	return fmt.Sprintf(`---
 route: %s
-data: [shop]
+data: [%s]
 ---
 
-%s`, route, stripped)
+%s`, route, dataLine, stripped)
 }
 
 // GetThemeFull returns theme by name with all pages and components (for storefront).
@@ -624,6 +724,12 @@ func (s *Service) UpdateThemePage(ctx context.Context, name string, params *Upda
 
 	body := ensureRouteFrontmatter(params.Route, params.MdxBody)
 
+	// Avoid persisting AI tool names (e.g. "get_theme_page") as page display name.
+	displayName := params.Name
+	if displayName == "" || isThemeToolName(displayName) {
+		displayName = pageDisplayNameFromRoute(params.Route)
+	}
+
 	// Upsert by (theme_id, route) so we can both update existing pages and
 	// create new ones when editing from the dashboard.
 	var p ThemePage
@@ -635,7 +741,7 @@ func (s *Service) UpdateThemePage(ctx context.Context, name string, params *Upda
 			mdx_body = EXCLUDED.mdx_body,
 			updated_at = EXCLUDED.updated_at
 		RETURNING id, theme_id, route, name, mdx_body, created_at, updated_at
-	`, themeID, params.Route, params.Name, body, now).Scan(
+	`, themeID, params.Route, displayName, body, now).Scan(
 		&p.ID, &p.ThemeID, &p.Route, &p.Name, &p.MdxBody, &p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
@@ -821,6 +927,37 @@ func (s *Service) getThemeByID(ctx context.Context, id string) (*ThemeRecord, er
 		return nil, errs.WrapCode(err, errs.Internal, "failed to get theme")
 	}
 	return &t, nil
+}
+
+// isThemeToolName returns true if name looks like an AI tool name (e.g. get_theme_page),
+// so we do not persist it as a page display name.
+func isThemeToolName(name string) bool {
+	switch strings.TrimSpace(name) {
+	case "get_theme_page", "update_theme_page", "get_theme_component", "update_theme_component":
+		return true
+	}
+	return false
+}
+
+// pageDisplayNameFromRoute returns a human-readable display name from a route (e.g. "/" -> "Home", "/products" -> "Products").
+func pageDisplayNameFromRoute(route string) string {
+	route = strings.TrimSpace(route)
+	if route == "" || route == "/" {
+		return "Home"
+	}
+	path := strings.Trim(route, "/")
+	if path == "" {
+		return "Home"
+	}
+	// Take last segment for nested routes (e.g. /product/123 -> product)
+	if idx := strings.LastIndex(path, "/"); idx >= 0 {
+		path = path[idx+1:]
+	}
+	path = strings.ReplaceAll(path, "-", " ")
+	if path == "" {
+		return route
+	}
+	return strings.ToUpper(path[:1]) + path[1:]
 }
 
 func (s *Service) listThemePages(ctx context.Context, themeID string) ([]ThemePage, error) {

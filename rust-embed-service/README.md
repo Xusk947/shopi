@@ -1,4 +1,4 @@
-# Embedder — Multimodal embedding service (Rust)
+# Embedder -  Multimodal embedding service (Rust)
 
 High-performance embedding service for **text and images** in a **shared 768-d latent space**, using [Nomic nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) and [nomic-embed-vision-v1.5](https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5) via ONNX Runtime.
 
@@ -43,10 +43,10 @@ To see how an image is preprocessed and what embeddings look like (as `.txt` fil
    Or from `rust-embed-service/`: `cargo run --release --bin inspect -- [image_path] [text]`.
 
 Output in `rust-embed-service/output/`:
-- **preprocessed_image.txt** — tensor shape, min/max/mean, first 80 pixel values after resize + crop + normalize.
-- **image_embedding.txt** — 768-d vector (one float per line) for the image.
-- **text_preprocessing.txt** — input text, prefix, prefixed string, token count, token IDs.
-- **text_embedding.txt** — 768-d vector for the default or given text.
+- **preprocessed_image.txt** -  tensor shape, min/max/mean, first 80 pixel values after resize + crop + normalize.
+- **image_embedding.txt** -  768-d vector (one float per line) for the image.
+- **text_preprocessing.txt** -  input text, prefix, prefixed string, token count, token IDs.
+- **text_embedding.txt** -  768-d vector for the default or given text.
 
 Override with env: `IMAGE=path/to.jpg TEXT="your text" cargo run --release --bin inspect`.
 

@@ -1,12 +1,12 @@
 package core
 
 const (
-	// DefaultModelName — дефолтная модель нейросети
+	// DefaultModelName is the default model name.
 	DefaultModelName = "gemini-3-flash-preview"
 
-	// MaxTokensAgent — максимальное количество токенов для ответа агента (для экономии денег)
+	// MaxTokensAgent is the maximum number of output tokens for an agent response.
 	MaxTokensAgent = 2048
 
-	// MaxTokensRouter — максимальное количество токенов для ответа оркестратора (роутера)
+	// MaxTokensRouter is the maximum number of output tokens for the router response.
 	MaxTokensRouter = 2048
 )

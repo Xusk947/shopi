@@ -1,5 +1,6 @@
 /.encore
 encore.gen.go
+infra-config.json
 encore.gen.cue
 /encore.gen
 .pnpm-store

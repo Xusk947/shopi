@@ -1,13 +1,14 @@
 ---
 route: /products
+# data: список переменных scope, которые подгружает page.tsx (обязательно для этой страницы)
 data: [shop, products]
 ---
 
-<ShopLayout shop={shop} footerCopyright={footerCopyright}>
+<ShopLayout shop={shop} shopId={shopId} locale={locale} footerCopyright={footerCopyright} cartLinkLabel={cartLinkLabel} cartCountLabel={cartCountLabel} productsLinkLabel={productsLinkLabel}>
   <main className="container mx-auto px-4 py-8 flex-1">
     <h2 className="text-lg font-medium mb-4">{t('shop.products')}</h2>
 
-    {products.length === 0 ? (
+    {(!Array.isArray(products) || products.length === 0) ? (
       <p className="text-muted-foreground py-8 text-center">{t('shop.noProducts')}</p>
     ) : (
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

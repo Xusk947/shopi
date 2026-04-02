@@ -27,7 +27,7 @@ export default async function ShopPage ({ params, searchParams }: Props) {
     ? await searchParams.catch((): SearchParams => ({}))
     : {} as SearchParams
 
-  // Theme editor sends ?_t=<timestamp> — bypass all caches for fresh theme data
+  // Theme editor sends ?_t=<timestamp> -  bypass all caches for fresh theme data
   if (search._t) noStore()
 
   const isEditorMode = search.theme_editor === '1'
@@ -35,8 +35,21 @@ export default async function ShopPage ({ params, searchParams }: Props) {
   const path = pages?.length ? `/${pages.join('/')}` : '/'
   // Theme is resolved per shop on the backend, so different shops can share
   // a template (e.g. "nike") but have their own customized versions.
-  const pageConfig = await getPageForPath(shop_id, path)
-  if (!pageConfig) notFound()
+  let pageConfig: Awaited<ReturnType<typeof getPageForPath>>
+  try {
+    pageConfig = await getPageForPath(shop_id, path)
+  } catch (err) {
+    if (process.env.NODE_ENV === 'development') {
+      console.error('[ShopPage] getPageForPath threw', { shop_id, path, error: err })
+    }
+    throw err
+  }
+  if (!pageConfig) {
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('[ShopPage] No page for path → notFound()', { shop_id, path })
+    }
+    notFound()
+  }
 
   const { filename, data: dataKeys, params: routeParams } = pageConfig
 
@@ -45,7 +58,10 @@ export default async function ShopPage ({ params, searchParams }: Props) {
     shopId: shop_id,
     locale,
     t,
-    footerCopyright: t('footer.copyright').replace('{year}', String(new Date().getFullYear()))
+    footerCopyright: t('footer.copyright').replace('{year}', String(new Date().getFullYear())),
+    cartLinkLabel: t('cart.link'),
+    cartCountLabel: t('cart.totalItems'),
+    productsLinkLabel: t('shop.products')
   }
 
   if (dataKeys.includes('shop')) {
@@ -59,15 +75,9 @@ export default async function ShopPage ({ params, searchParams }: Props) {
   }
 
   if (dataKeys.includes('product')) {
-    let productId = routeParams.id
+    const productId = routeParams.id
     if (!productId) notFound()
-    // Theme editor may send "no-product" when shop has no products; use first active product
-    if (productId === 'no-product' && isEditorMode) {
-      const list = await listProductsWithImagesCached(shop_id)()
-      const firstId = list[0]?.id
-      if (!firstId) notFound()
-      productId = firstId
-    }
+    // Backend returns a mock product when productId is "no-product" and the shop has no products
     const product = await getProductCached(shop_id, productId)()
     if (!product) notFound()
 
@@ -80,12 +90,64 @@ export default async function ShopPage ({ params, searchParams }: Props) {
     scope.product = resolved.product
     scope.selectedVariant = resolved.selectedVariant
     scope.selectedVariantId = resolved.selectedVariantId
-    // Базовый URL = текущий путь страницы (с /v2 и т.д.), чтобы ссылки вариантов не сбрасывали версию
+    // Base URL = current page path (including /v2, etc.) so variant links don't reset the version.
     scope.productBaseUrl = `/${shop_id}/${locale}${path.startsWith('/') ? path : `/${path}`}`
   }
 
-  const mdxSource = await getMdxBody(shop_id, filename)
+  if (process.env.NODE_ENV === 'development') {
+    const scopeKeys = Object.keys(scope)
+    const missing = dataKeys.filter(k => !(k in scope) || scope[k] === undefined)
+    if (missing.length > 0) {
+      console.warn('[ShopPage] Scope missing data declared in frontmatter', {
+        path,
+        filename,
+        dataKeys,
+        scopeKeys,
+        missing,
+        hint: 'Add these keys to frontmatter data: [..., ' + missing.join(', ') + '] and ensure page.tsx loads them into scope.',
+      })
+    } else {
+      console.debug('[ShopPage] Scope ready', { path, filename, dataKeys, scopeKeys })
+    }
+  }
+
+  let mdxSource: string
+  try {
+    mdxSource = await getMdxBody(shop_id, filename)
+  } catch (err) {
+    if (process.env.NODE_ENV === 'development') {
+      console.error('[ShopPage] getMdxBody failed', { shop_id, path, filename, error: err })
+    }
+    throw err
+  }
+
   const components = await buildMdxComponents(scope, shop_id, isEditorMode, path)
+
+  // Dev: ensure MDX variables exist in scope; otherwise you'll get "X is not defined" -  provide a quick hint on how to fix it.
+  if (process.env.NODE_ENV === 'development') {
+    const lines = mdxSource.split(/\r?\n/)
+    const snippet = lines.slice(0, 30).map((l, i) => `${(i + 1).toString().padStart(2)} | ${l}`).join('\n')
+    const bodyUses = (key: string) => new RegExp(`\\b${key}\\b`).test(mdxSource)
+    const usedButMissing = (['shop', 'products', 'product'] as const).filter(
+      key => bodyUses(key) && (!dataKeys.includes(key) || scope[key] === undefined)
+    )
+    if (usedButMissing.length > 0) {
+      console.warn('[ShopPage] MDX uses variables not in scope → will throw "X is not defined"', {
+        path,
+        filename,
+        dataKeys,
+        usedButMissing,
+        hint: `Add to page frontmatter: data: [${['shop', ...usedButMissing].join(', ')}]`,
+        whereInMdx: usedButMissing.flatMap(key =>
+          lines
+            .map((line, i) => (new RegExp(`\\b${key}\\b`).test(line) ? { line: i + 1, variable: key, content: line.trim().slice(0, 70) } : null))
+            .filter(Boolean)
+        ),
+        mdxSnippet: snippet,
+      })
+    }
+    console.debug('[ShopPage] MDX render', { path, filename, dataKeys, scopeKeys: Object.keys(scope), mdxLineCount: lines.length })
+  }
 
   return (
     <>

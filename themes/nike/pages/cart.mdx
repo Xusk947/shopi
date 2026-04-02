@@ -3,7 +3,7 @@ route: /cart
 data: [shop]
 ---
 
-<ShopLayout shop={shop} footerCopyright={footerCopyright}>
+<ShopLayout shop={shop} shopId={shopId} locale={locale} footerCopyright={footerCopyright} cartLinkLabel={cartLinkLabel} cartCountLabel={cartCountLabel} productsLinkLabel={productsLinkLabel}>
   <main className="container mx-auto px-4 py-8 flex-1">
     <CartProvider>
       <h2 className="text-lg font-medium mb-4">{t('cart.title')}</h2>

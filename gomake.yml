@@ -4,156 +4,166 @@ vars: {}
 help:
   doc: List available commands
   script:
-  - echo "Available commands:"
-  - echo "  gomake run run              - Start Encore backend"
-  - echo "  gomake srun dev            - Start backend and frontend in parallel"
-  - echo "  gomake run frontend-dev    - Start Next.js frontend"
-  - echo "  gomake run frontend-build  - Build Next.js frontend"
-  - echo ""
-  - echo "Database:"
-  - echo "  gomake run db-reset-all     - Reset all databases"
-  - echo "  gomake run db-reset-auth    - Reset auth database"
-  - echo "  gomake run db-reset-shops   - Reset shops database"
-  - echo "  gomake run db-reset-media   - Reset media database"
-  - echo "  gomake run db-reset-products - Reset products database"
-  - echo "  DB=auth gomake run db-shell - Open psql shell (DB=auth|shops|media|products)"
-  - echo ""
-  - echo "Client generation:"
-  - echo "  gomake run gen-client      - Generate TypeScript client for frontend"
-  - echo "  gomake run gen-client-mdx   - Generate TypeScript client for sdui-mdx"
-  - echo ""
-  - echo "Embedder (Rust, Nomic text+vision):"
-  - echo "  gomake run embedder-download - Download Nomic ONNX models to rust-embed-service/models"
-  - echo "  gomake run embedder-run      - Build and run embedder (PORT=8080)"
-  - echo "  gomake run embedder-inspect  - Preprocess + embeddings to output/*.txt (put image in rust-embed-service/test_fixtures/sample.jpg)"
-  - echo ""
-  - echo "Genkit (AI observability):"
-  - echo "  gomake run genkit-run       - Encore + Genkit Developer UI (UI on :4001, API on :4000)"
+    - echo "Available commands:"
+    - echo "  gomake run run              - Start Encore backend"
+    - echo "  gomake srun dev            - Start backend and frontend in parallel"
+    - echo "  gomake run frontend-dev    - Start Next.js frontend"
+    - echo "  gomake run frontend-build  - Build Next.js frontend"
+    - echo ""
+    - echo "Database:"
+    - echo "  gomake run db-reset-all     - Reset all databases"
+    - echo "  gomake run db-reset-auth    - Reset auth database"
+    - echo "  gomake run db-reset-shops   - Reset shops database"
+    - echo "  gomake run db-reset-media   - Reset media database"
+    - echo "  gomake run db-reset-products - Reset products database"
+    - echo "  DB=auth gomake run db-shell - Open psql shell (DB=auth|shops|media|products)"
+    - echo ""
+    - echo "Client generation:"
+    - echo "  gomake run gen-client      - Generate TypeScript client for frontend"
+    - echo "  gomake run gen-client-mdx   - Generate TypeScript client for sdui-mdx"
+    - echo ""
+    - echo "Embedder (Rust, Nomic text+vision):"
+    - echo "  gomake run embedder-download - Download Nomic ONNX models to rust-embed-service/models"
+    - echo "  gomake run embedder-run      - Build and run embedder (PORT=8080)"
+    - echo "  gomake run embedder-inspect  - Preprocess + embeddings to output/*.txt (put image in rust-embed-service/test_fixtures/sample.jpg)"
+    - echo ""
+    - echo "Genkit (AI observability):"
+    - echo "  gomake run genkit-run       - Encore + Genkit Developer UI (UI on :4001, API on :4000)"
+    - echo "  gomake run eval-router      - Evaluate orchestrator routing prompt"
 
 run:
   doc: Start Encore backend
   script:
-  - encore run
+    - encore run
 
 genkit-run:
   doc: Run Encore with Genkit Developer UI. UI at http://localhost:4001, API at http://localhost:4002 (use ENCORE_API_URL=http://localhost:4002 for frontend)
   script:
-  - genkit start --port=4002 -o -- encore run
+    - genkit start --port=4002 -o -- encore run
 
 frontend-dev:
   doc: Start Next.js frontend dev server
   script:
-  - cd frontend && pnpm dev
+    - cd frontend && pnpm dev
 
 frontend-build:
   doc: Build Next.js frontend
   script:
-  - cd frontend && pnpm build
+    - cd frontend && pnpm build
 
 db-reset-auth:
   doc: Reset auth database
   script:
-  - echo "Resetting auth database..."
-  - encore db reset auth
-  - echo "✓ Auth database reset"
+    - echo "Resetting auth database..."
+    - encore db reset auth
+    - echo "✓ Auth database reset"
 
 db-reset-shops:
   doc: Reset shops database
   script:
-  - echo "Resetting shops database..."
-  - encore db reset shops
-  - echo "✓ Shops database reset"
+    - echo "Resetting shops database..."
+    - encore db reset shops
+    - echo "✓ Shops database reset"
 
 db-reset-media:
   doc: Reset media database
   script:
-  - echo "Resetting media database..."
-  - encore db reset media
-  - echo "✓ Media database reset"
+    - echo "Resetting media database..."
+    - encore db reset media
+    - echo "✓ Media database reset"
 
 db-reset-products:
   doc: Reset products database
   script:
-  - echo "Resetting products database..."
-  - encore db reset products
-  - echo "✓ Products database reset"
+    - echo "Resetting products database..."
+    - encore db reset products
+    - echo "✓ Products database reset"
 
 db-reset-all:
   doc: Reset all databases
   script:
-  - echo "Resetting auth database..." && encore db reset auth && echo "✓ Auth database reset"
-  - echo "Resetting shops database..." && encore db reset shops && echo "✓ Shops database reset"
-  - echo "Resetting media database..." && encore db reset media && echo "✓ Media database reset"
-  - echo "Resetting products database..." && encore db reset products && echo "✓ Products database reset"
-  - echo "✓ All databases reset successfully"
+    - echo "Resetting auth database..." && encore db reset auth && echo "✓ Auth database reset"
+    - echo "Resetting shops database..." && encore db reset shops && echo "✓ Shops database reset"
+    - echo "Resetting media database..." && encore db reset media && echo "✓ Media database reset"
+    - echo "Resetting products database..." && encore db reset products && echo "✓ Products database reset"
+    - echo "✓ All databases reset successfully"
 
 db-shell:
   doc: Open psql shell (use DB=auth|shops|media|products)
   script:
-  - |
-    if [ -z "$$DB" ]; then
-      echo "Error: DB parameter required. Usage: DB=auth gomake run db-shell"
-      exit 1
-    fi
-  - encore db shell $$DB --env local
+    - |
+      if [ -z "$$DB" ]; then
+        echo "Error: DB parameter required. Usage: DB=auth gomake run db-shell"
+        exit 1
+      fi
+    - encore db shell $$DB --env local
 
 gen-client:
   doc: Generate TypeScript Encore client for frontend (requires encore run once for local env)
   script:
-  - set -e
-  - echo "Generating TypeScript client..."
-  - cd frontend && pnpm run gen
-  - echo "✓ Client generated at frontend/lib/client.ts"
+    - set -e
+    - echo "Generating TypeScript client..."
+    - cd frontend && pnpm run gen
+    - echo "✓ Client generated at frontend/lib/client.ts"
 
 gen-client-mdx:
   doc: Generate TypeScript Encore client for sdui-mdx (requires encore run once for local env)
   script:
-  - set -e
-  - echo "Generating TypeScript client for sdui-mdx..."
-  - cd sdui-mdx && pnpm run gen
-  - echo "✓ Client generated at sdui-mdx/lib/client.ts"
+    - set -e
+    - echo "Generating TypeScript client for sdui-mdx..."
+    - cd sdui-mdx && pnpm run gen
+    - echo "✓ Client generated at sdui-mdx/lib/client.ts"
 
 dev-backend:
   stage: dev
   doc: (internal) Encore backend
   script:
-  - encore run
+    - encore run
 
 dev-frontend:
   stage: dev
   doc: (internal) Next.js frontend
   script:
-  - cd frontend && pnpm dev
+    - cd frontend && pnpm dev
 
 embedder-download:
   doc: Download Nomic embedder models (text + vision ONNX) to rust-embed-service/models
   script:
-  - |
-    set -e
-    echo "=== Nomic Embedder: downloading to rust-embed-service/models ==="
-    mkdir -p rust-embed-service/models/nomic-embed-text-v1.5/onnx rust-embed-service/models/nomic-embed-vision-v1.5/onnx
-    echo "Downloading nomic-embed-text-v1.5..."
-    curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/tokenizer.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer.json
-    curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/tokenizer_config.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer_config.json
-    curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/onnx/model.onnx https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/onnx/model.onnx
-    echo "Downloading nomic-embed-vision-v1.5..."
-    curl -fsSL -o rust-embed-service/models/nomic-embed-vision-v1.5/preprocessor_config.json https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5/resolve/main/preprocessor_config.json
-    curl -fsSL -o rust-embed-service/models/nomic-embed-vision-v1.5/onnx/model.onnx https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5/resolve/main/onnx/model.onnx
-    echo "✓ Models ready. Run: gomake run embedder-run"
+    - |
+      set -e
+      echo "=== Nomic Embedder: downloading to rust-embed-service/models ==="
+      mkdir -p rust-embed-service/models/nomic-embed-text-v1.5/onnx rust-embed-service/models/nomic-embed-vision-v1.5/onnx
+      echo "Downloading nomic-embed-text-v1.5..."
+      curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/tokenizer.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer.json
+      curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/tokenizer_config.json https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer_config.json
+      curl -fsSL -o rust-embed-service/models/nomic-embed-text-v1.5/onnx/model.onnx https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/onnx/model.onnx
+      echo "Downloading nomic-embed-vision-v1.5..."
+      curl -fsSL -o rust-embed-service/models/nomic-embed-vision-v1.5/preprocessor_config.json https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5/resolve/main/preprocessor_config.json
+      curl -fsSL -o rust-embed-service/models/nomic-embed-vision-v1.5/onnx/model.onnx https://huggingface.co/nomic-ai/nomic-embed-vision-v1.5/resolve/main/onnx/model.onnx
+      echo "✓ Models ready. Run: gomake run embedder-run"
 
 embedder-run:
   doc: Build and run Rust embedder service (default PORT=8080)
   script:
-  - |
-    set -e
-    cd rust-embed-service
-    cargo build --release
-    exec env TEXT_MODEL_PATH="models/nomic-embed-text-v1.5/onnx/model.onnx" TOKENIZER_PATH="models/nomic-embed-text-v1.5/tokenizer.json" VISION_MODEL_PATH="models/nomic-embed-vision-v1.5/onnx/model.onnx" PORT="8091" ./target/release/embedder
+    - |
+      set -e
+      cd rust-embed-service
+      cargo build --release
+      exec env TEXT_MODEL_PATH="models/nomic-embed-text-v1.5/onnx/model.onnx" TOKENIZER_PATH="models/nomic-embed-text-v1.5/tokenizer.json" VISION_MODEL_PATH="models/nomic-embed-vision-v1.5/onnx/model.onnx" PORT="8091" ./target/release/embedder
 
 embedder-inspect:
   doc: "Run inspect (preprocess + embeddings to output/*.txt). Put test image in rust-embed-service/test_fixtures/sample.jpg"
   script:
-  - |
-    set -e
-    cd rust-embed-service
-    cargo run --release --bin inspect
+    - |
+      set -e
+      cd rust-embed-service
+      cargo run --release --bin inspect
+
+eval-router:
+  doc: Evaluate orchestrator routing prompt (without full flow context)
+  script:
+    - echo 'Running batch inference on routerEvalFlow...' && genkit flow:batchRun routerEvalFlow ./ai/evals/orchestrator-eval-20.json
+    - echo 'Extracting evaluation dataset...' && genkit eval:extractData routerEvalFlow --maxRows 20 --output ./ai/evals/router-eval-dataset.json
+    - echo 'Merging reference data...' && node ./ai/evals/merge.js
+    - echo 'Running evaluation...' && GENKIT_TELEMETRY_SERVER=none genkit eval:run ./ai/evals/router-eval-dataset.json --evaluators custom/orchestrator
+    - echo 'Done!'

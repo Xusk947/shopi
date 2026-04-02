@@ -12,7 +12,7 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/
 /**
  * Color picker that always shows the correct color.
  * Uses an invisible <input type="color"> overlaid on a visible <span>
- * styled with background-color — avoids browser/OS inconsistencies where
+ * styled with background-color -  avoids browser/OS inconsistencies where
  * `input[type=color]` with `bg-transparent` shows nothing.
  */
 function ColorPicker ({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
@@ -61,9 +61,9 @@ export type ThemeVisualFields = {
   border_radius: string
 }
 
-// 'idle'  — clean, nothing to show
-// 'dirty' — user changed something, waiting for debounce → yellow pulsing dot
-// 'saved' — just saved → green dot, disappears after SAVED_FLASH_MS
+// 'idle'  -  clean, nothing to show
+// 'dirty' -  user changed something, waiting for debounce → yellow pulsing dot
+// 'saved' -  just saved → green dot, disappears after SAVED_FLASH_MS
 type SaveStatus = 'idle' | 'dirty' | 'saved'
 
 function toFields (t: shops.Theme): ThemeVisualFields {

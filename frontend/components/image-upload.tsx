@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Upload, X, Loader2, Image as ImageIcon } from "lucide-react"
 import { toast } from "sonner"
-import Client, { Local } from "@/lib/client"
+import { api } from "@/lib/api"
 import type { media } from "@/lib/client"
 
 type MediaFile = media.MediaFile
@@ -21,8 +21,6 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const encoreClient = new Client(Local, { auth: token })
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
@@ -55,7 +53,7 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
     for (const file of files) {
       try {
         setProgress(Math.round((done / total) * 100))
-        const uploadUrlResponse = await encoreClient.media.CreateUploadURL({
+        const uploadUrlResponse = await api.media.CreateUploadURL({
           shop_id: shopId,
           filename: file.name,
           mime_type: file.type,
@@ -69,7 +67,7 @@ export function ImageUpload({ shopId, token, onUploadComplete, maxSizeMB = 20 }:
         })
         if (!uploadResponse.ok) throw new Error('Failed to upload file to storage')
 
-        const completeResponse = await encoreClient.media.CompleteUpload({
+        const completeResponse = await api.media.CompleteUpload({
           session_id: uploadUrlResponse.session_id,
           alt_text: file.name,
           original_filename: file.name

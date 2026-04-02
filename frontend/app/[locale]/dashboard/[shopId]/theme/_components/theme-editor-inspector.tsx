@@ -62,7 +62,7 @@ export function ThemeEditorInspector ({
 
   // Unique key for the currently selected page/component.
   // Changing it makes React remount the editors, resetting all local state
-  // (overrides, domStateRef, saveTimerRef) — prevents stale overrides bleeding
+  // (overrides, domStateRef, saveTimerRef) -  prevents stale overrides bleeding
   // from one component/page into another.
   const selectionKey = selection?.type === 'page'
     ? `page:${selection.route}`
@@ -72,7 +72,7 @@ export function ThemeEditorInspector ({
 
   const handleColorSave = useCallback(async (newBody: string) => {
     if (!selection) return
-    onMdxBodyChange?.(newBody) // optimistic — before await
+    onMdxBodyChange?.(newBody) // optimistic -  before await
     setColorSaving(true)
     try {
       if (selection.type === 'page') {
@@ -98,7 +98,7 @@ export function ThemeEditorInspector ({
 
   const handleRadiusSave = useCallback(async (newBody: string) => {
     if (!selection) return
-    // Optimistic update BEFORE await — so subsequent rapid changes
+    // Optimistic update BEFORE await -  so subsequent rapid changes
     // compute replacements from the already-updated body, not a stale one.
     onMdxBodyChange?.(newBody)
     setRadiusSaving(true)

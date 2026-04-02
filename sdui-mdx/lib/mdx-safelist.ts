@@ -9,7 +9,7 @@
  * scanner includes them.  Update this file whenever you add new classes to the
  * default theme MDX (shop/*, product/*, page templates).
  *
- * DO NOT import this file at runtime — it is only here for the scanner.
+ * DO NOT import this file at runtime -  it is only here for the scanner.
  */
 
 // ─── shop/layout ─────────────────────────────────────────────────────────────

@@ -22,7 +22,7 @@ func getTokenFromRequest(r *http.Request) string {
 	return ""
 }
 
-// ChatWS — WebSocket для чата. Клиент уже аутентифицирован (cookie/header). Общение через конверты.
+// ChatWS is a WebSocket endpoint for chat. The client is already authenticated (cookie/header token). Communication uses envelopes.
 //
 //encore:api public raw method=GET path=/chatbot/ws
 func ChatWS(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +72,7 @@ func ChatWS(w http.ResponseWriter, r *http.Request) {
 		case EventSendMessage:
 			handleSendMessage(conn, ctx, userID, token, env.Payload)
 		case EventCreateChat:
-			// Новый чат создаётся только через send_message с пустым chat_id (название из сообщения).
+			// A new chat is created only via send_message with an empty chat_id (title is derived from the message).
 			writeWSError(conn, ctx, "use send_message with empty chat_id to start a new chat")
 		default:
 			writeWSError(conn, ctx, "unknown event: "+env.Event)
@@ -151,7 +151,7 @@ func handleSendMessage(conn *websocket.Conn, ctx context.Context, userID, authTo
 		writeWSError(conn, ctx, "service not initialized")
 		return
 	}
-	// Новый чат: chat_id пустой или "new" — создаём чат с названием из сообщения, затем обрабатываем как обычное сообщение.
+	// New chat: chat_id is empty or "new" -  create a chat with a title derived from the message, then process it normally.
 	if p.ChatID == "" || p.ChatID == "new" {
 		if p.ShopID == "" {
 			writeWSError(conn, ctx, "shop_id required for new chat")
@@ -176,12 +176,12 @@ func handleSendMessage(conn *websocket.Conn, ctx context.Context, userID, authTo
 	runSendMessage(conn, ctx, svc, userID, authToken, &p)
 }
 
-// titleFromContent обрезает текст сообщения для названия чата (первая строка или до 80 символов).
+// titleFromContent trims message text to derive a chat title (first line or up to 80 characters).
 func titleFromContent(content string) string {
 	const maxTitleLen = 80
 	content = strings.TrimSpace(content)
 	if content == "" {
-		return "Новый чат"
+		return "New chat"
 	}
 	if idx := strings.Index(content, "\n"); idx >= 0 {
 		content = strings.TrimSpace(content[:idx])
@@ -190,7 +190,7 @@ func titleFromContent(content string) string {
 	if len(runes) <= maxTitleLen {
 		return content
 	}
-	// Обрезка по границе слова по возможности.
+	// Trim on a word boundary when possible.
 	head := runes[:maxTitleLen]
 	lastSpace := -1
 	for i := len(head) - 1; i >= maxTitleLen/2; i-- {

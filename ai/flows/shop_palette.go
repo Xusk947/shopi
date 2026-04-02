@@ -14,23 +14,23 @@ import (
 const shopPaletteFlowName = "shop-palette"
 const promptNameShopPalette = "shop-palette"
 
-// ShopPaletteInput — input for step 3 (intent + shop name).
+// ShopPaletteInput -  input for step 3 (intent + shop name).
 type ShopPaletteInput struct {
-	Query    string               `json:"query"`
-	Intent   AnalyzeIntentOutput  `json:"intent"`
-	ShopName string               `json:"shop_name"`
+	Query    string              `json:"query"`
+	Intent   AnalyzeIntentOutput `json:"intent"`
+	ShopName string              `json:"shop_name"`
 }
 
-// shopPalettePromptInput — typed input for the shop-palette prompt (schema: query, intent_niche, intent_style, color_preferences, shop_name).
+// shopPalettePromptInput -  typed input for the shop-palette prompt (schema: query, intent_niche, intent_style, color_preferences, shop_name).
 type shopPalettePromptInput struct {
-	Query             string `json:"query"`
-	IntentNiche       string `json:"intent_niche"`
-	IntentStyle       string `json:"intent_style"`
-	ColorPreferences  string `json:"color_preferences"`
-	ShopName          string `json:"shop_name"`
+	Query            string `json:"query"`
+	IntentNiche      string `json:"intent_niche"`
+	IntentStyle      string `json:"intent_style"`
+	ColorPreferences string `json:"color_preferences"`
+	ShopName         string `json:"shop_name"`
 }
 
-// ShopPaletteFlow — non-streaming flow: returns palette.
+// ShopPaletteFlow -  non-streaming flow: returns palette.
 type ShopPaletteFlow = *gcore.Flow[ShopPaletteInput, ShopPaletteOutput, struct{}]
 
 // DefineShopPaletteFlow creates the flow: prompt shop-palette, parse JSON output.
@@ -54,7 +54,7 @@ func DefineShopPaletteFlow(g *genkit.Genkit) ShopPaletteFlow {
 			if err != nil {
 				return ShopPaletteOutput{}, err
 			}
-			jsonStr := extractJSONObject(strings.TrimSpace(resp.Text()))
+			jsonStr := ExtractJSONObject(strings.TrimSpace(resp.Text()))
 			if jsonStr == "" {
 				return ShopPaletteOutput{}, nil
 			}

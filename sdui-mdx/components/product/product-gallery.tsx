@@ -24,7 +24,7 @@ function firstElementChild (children: React.ReactNode): React.ReactElement | nul
   return found
 }
 
-/** Инжектирует src/alt в первый <img> в дереве (только первый). */
+/** Injects src/alt into the first <img> in the tree (first match only). */
 function injectFirstImg (
   child: React.ReactNode,
   src: string,
@@ -46,7 +46,7 @@ function injectFirstImg (
   return { node: React.cloneElement(child, { children: newCh } as Record<string, unknown>), done }
 }
 
-/** Provider: состояние галереи (текущее фото, список URL). */
+/** Provider: gallery state (current photo, list of URLs). */
 export function ProductGallery ({
   imageUrls,
   alt,
@@ -73,21 +73,21 @@ export function ProductGallery ({
   )
 }
 
-/** Показываем только когда картинок нет — плейсхолдер. */
+/** Only render when there are no images -  placeholder. */
 export function ProductGalleryWhenEmpty ({ children }: { children: React.ReactNode }) {
   const ctx = useProductGallery()
   if (!ctx || ctx.imageUrls.length > 0) return null
   return <>{children}</>
 }
 
-/** Показываем только когда есть хотя бы одна картинка. */
+/** Only render when there is at least one image. */
 export function ProductGalleryWhenHasImages ({ children }: { children: React.ReactNode }) {
   const ctx = useProductGallery()
   if (!ctx || ctx.imageUrls.length === 0) return null
   return <>{children}</>
 }
 
-/** Слот: главное фото. Один ребёнок (контейнер с <img> или сам <img>), подставляем текущие src и alt. */
+/** Slot: main photo. One child (a container with <img> or an <img> itself); inject current src and alt. */
 export function ProductGalleryMain ({ children }: { children: React.ReactNode }) {
   const ctx = useProductGallery()
   if (!ctx || ctx.imageUrls.length === 0) return null
@@ -98,7 +98,7 @@ export function ProductGalleryMain ({ children }: { children: React.ReactNode })
   return <>{node}</>
 }
 
-/** Слот: список миниатюр. Один ребёнок — шаблон <li> с кнопкой и <img> внутри. Рендерим по одному на каждое фото, подставляем src и onClick. Обёртку <ul> задаёшь в MDX. */
+/** Slot: thumbnail list. One child is a <li> template with a button and an <img> inside. Render one per photo, wiring src and onClick. The <ul> wrapper is defined in MDX. */
 export function ProductGalleryThumbList ({ children }: { children: React.ReactNode }) {
   const ctx = useProductGallery()
   if (!ctx || ctx.imageUrls.length <= 1) return null

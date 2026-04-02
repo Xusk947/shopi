@@ -4,13 +4,15 @@ import { forwardRef } from 'react'
 import { cn } from '@/lib/utils'
 import { getChatImageUrl } from '@/lib/chat-ws'
 import { AssistantMessage } from './assistant-message'
-import { extractPlanFromContent } from './chat-blocks'
+import { extractPlanFromContent, StreamingStepsCompact } from './chat-blocks'
 import type { StoredChat, ToolCall } from './types'
 
 export type RenderAssistantContentFn = (
   content: string,
   opts?: { isStreaming?: boolean }
 ) => React.ReactNode
+
+export type AgentStep = { agent: string; task: string }
 
 interface MessageListProps {
   activeChat: StoredChat | null
@@ -19,12 +21,14 @@ interface MessageListProps {
   thinking: boolean
   streamingContent: string
   streamingToolCalls?: ToolCall[]
+  /** Agent steps from backend (agent + task) for the "thinking" UI. */
+  streamingAgentSteps?: AgentStep[]
   /** When set, used to render assistant messages (and streaming) instead of default plan+tools+text. */
   renderAssistantContent?: RenderAssistantContentFn
 }
 
 export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
-  ({ activeChat, hasChats, streaming, thinking, streamingContent, streamingToolCalls = [], renderAssistantContent }, ref) => {
+  ({ activeChat, hasChats, streaming, thinking, streamingContent, streamingToolCalls = [], streamingAgentSteps = [], renderAssistantContent }, ref) => {
     const { plan: streamingPlan, content: streamingText } = extractPlanFromContent(streamingContent)
     return (
       <div ref={ref} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
@@ -86,12 +90,12 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
               ))
             ) : (
               <p className="text-center text-sm text-muted-foreground py-8 px-2">
-                Type a message — the assistant will help with your store and design.
+                Type a message -  the assistant will help with your store and design.
               </p>
             )}
 
           {thinking && !streamingContent && (
-            <div className="mr-auto max-w-[95%] rounded-2xl bg-muted px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
+            <div className="mr-auto max-w-[95%] rounded-2xl bg-muted px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm space-y-2">
               <div className="flex items-center gap-2">
                 <div className="flex gap-1">
                   <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" style={{ animationDelay: '0ms' }} />
@@ -100,19 +104,46 @@ export const MessageList = forwardRef<HTMLDivElement, MessageListProps>(
                 </div>
                 <span className="text-muted-foreground">Thinking...</span>
               </div>
+              {streamingAgentSteps.length > 0 && (
+                <ul className="border-t border-border/50 pt-2 mt-2 space-y-1.5 text-xs">
+                  {streamingAgentSteps.map((step, i) => (
+                    <li key={i} className="flex flex-col gap-0.5">
+                      <span className="font-semibold text-foreground/90 capitalize">{step.agent}</span>
+                      <span className="text-muted-foreground line-clamp-2">{step.task}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
-          {streaming && (streamingContent || streamingToolCalls.length > 0) && (
+          {streaming && (streamingContent || streamingToolCalls.length > 0 || streamingAgentSteps.length > 0) && (
             <div className="mr-auto max-w-[95%] rounded-2xl bg-muted/50 px-3.5 py-2.5 text-sm text-foreground break-words overflow-hidden min-w-0 border border-border/50 shadow-sm">
               {renderAssistantContent ? (
                 renderAssistantContent(streamingContent, { isStreaming: true })
               ) : (
-                <AssistantMessage
-                  plan={streamingPlan}
-                  content={streamingText}
-                  toolCalls={streamingToolCalls.length ? streamingToolCalls : undefined}
-                  className="text-foreground"
-                />
+                <div className="flex flex-col gap-3 text-foreground">
+                  {streamingAgentSteps.length > 0 && (
+                    <ul className="space-y-1.5 text-xs border-b border-border/50 pb-2">
+                      {streamingAgentSteps.map((step, i) => (
+                        <li key={i} className="flex flex-col gap-0.5">
+                          <span className="font-semibold text-foreground/90 capitalize">{step.agent}</span>
+                          <span className="text-muted-foreground line-clamp-2">{step.task}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {(streamingPlan || streamingToolCalls.length > 0) && (
+                    <StreamingStepsCompact
+                      plan={streamingPlan}
+                      toolCalls={streamingToolCalls}
+                    />
+                  )}
+                  {streamingText.trim() ? (
+                    <div className="text-sm leading-relaxed break-words">
+                      {streamingText}
+                    </div>
+                  ) : null}
+                </div>
               )}
             </div>
           )}

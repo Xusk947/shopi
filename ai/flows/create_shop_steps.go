@@ -3,7 +3,7 @@ package flows
 // Create-shop step types: outputs of analyze-intent, shop-name, shop-palette, shop-fonts, first-product.
 // Used by the create_shop orchestrator to pass data between steps and to tools.
 
-// AnalyzeIntentOutput — step 1: structured intent from user message.
+// AnalyzeIntentOutput -  step 1: structured intent from user message.
 type AnalyzeIntentOutput struct {
 	Step   string `json:"step"`
 	Intent struct {
@@ -11,19 +11,19 @@ type AnalyzeIntentOutput struct {
 		Style            string `json:"style"`
 		ColorPreferences string `json:"color_preferences"`
 		FontPreferences  string `json:"font_preferences"`
-		HasFirstProduct   bool   `json:"has_first_product"`
-		HasAttachedImage  bool   `json:"has_attached_image"`
+		HasFirstProduct  bool   `json:"has_first_product"`
+		HasAttachedImage bool   `json:"has_attached_image"`
 	} `json:"intent"`
 }
 
-// ShopNameOutput — step 2: proposed shop name and slug.
+// ShopNameOutput -  step 2: proposed shop name and slug.
 type ShopNameOutput struct {
 	Step string `json:"step"`
 	Name string `json:"name"`
 	Slug string `json:"slug"`
 }
 
-// ShopPaletteOutput — step 3: color palette (hex).
+// ShopPaletteOutput -  step 3: color palette (hex).
 type ShopPaletteOutput struct {
 	Step    string `json:"step"`
 	Palette struct {
@@ -35,7 +35,7 @@ type ShopPaletteOutput struct {
 	} `json:"palette"`
 }
 
-// ShopFontsOutput — step 4: heading and body fonts.
+// ShopFontsOutput -  step 4: heading and body fonts.
 type ShopFontsOutput struct {
 	Step  string `json:"step"`
 	Fonts struct {
@@ -44,7 +44,7 @@ type ShopFontsOutput struct {
 	} `json:"fonts"`
 }
 
-// FirstProductOutput — step 5: whether to create first product and its data.
+// FirstProductOutput -  step 5: whether to create first product and its data.
 type FirstProductOutput struct {
 	Step         string `json:"step"`
 	FirstProduct struct {

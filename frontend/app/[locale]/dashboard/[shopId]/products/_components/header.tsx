@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Plus, Loader2, ArrowLeft } from "lucide-react"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
-import Client, { Local } from "@/lib/client"
-import { useShopData } from "@/hooks/use-shop-data"
+import { api } from "@/lib/api"
+import { useShopData } from "@/lib/shop-data-context"
 
 export function Header() {
     const { activeShop, shopId, locale, session } = useShopData()
@@ -15,16 +15,12 @@ export function Header() {
     const t = useTranslations('ShopManage')
     const [creating, setCreating] = useState(false)
 
-    const encoreClient = new Client(Local, {
-        auth: () => session?.session.token || ""
-    })
-
     const handleCreateProduct = async () => {
         if (!activeShop) return
 
         setCreating(true)
         try {
-            const response = await encoreClient.products.CreateProduct({
+            const response = await api.products.CreateProduct({
                 shop_id: shopId,
                 title: t('newProductTitle'),
                 description: "",
@@ -32,7 +28,8 @@ export function Header() {
                 vendor: "",
                 product_type: "",
                 tags: [],
-                image_ids: []
+                image_ids: [],
+                status: "draft"
             })
 
             toast.success(t('productCreated'))

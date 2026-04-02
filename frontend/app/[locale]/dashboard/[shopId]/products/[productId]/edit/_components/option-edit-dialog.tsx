@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Plus, Trash2, Image as ImageIcon } from "lucide-react"
 import type { products, media } from "@/lib/client"
 import { ImageUpload, ImageGallery } from "@/components/image-upload"
-import Client, { Local } from "@/lib/client"
+import { api } from "@/lib/api"
 
 type ProductOption = products.ProductOption
 type ProductOptionValue = products.ProductOptionValue
@@ -28,10 +28,6 @@ export function OptionEditDialog({ option, open, onClose, onSave, shopId, token 
   const [valueImages, setValueImages] = useState<Record<string, MediaFile[]>>({})
   const [loadingImages, setLoadingImages] = useState<Record<string, boolean>>({})
 
-  const encoreClient = new Client(Local, {
-    auth: () => token
-  })
-
   useEffect(() => {
     setEditedOption(option)
     loadAllImages()
@@ -45,7 +41,7 @@ export function OptionEditDialog({ option, open, onClose, onSave, shopId, token 
         setLoadingImages(prev => ({ ...prev, [value.id]: true }))
         try {
           const images = await Promise.all(
-            value.image_ids.map(id => encoreClient.media.GetMedia(id))
+            value.image_ids.map(id => api.media.GetMedia(id))
           )
           newValueImages[value.id] = images
         } catch (err) {
@@ -116,7 +112,7 @@ export function OptionEditDialog({ option, open, onClose, onSave, shopId, token 
 
   const handleImageRemove = async (valueId: string, mediaId: string) => {
     try {
-      await encoreClient.media.DeleteMedia(mediaId)
+      await api.media.DeleteMedia(mediaId)
       
       setValueImages(prev => ({
         ...prev,

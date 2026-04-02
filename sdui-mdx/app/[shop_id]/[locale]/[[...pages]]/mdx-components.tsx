@@ -98,7 +98,7 @@ const baseComponentsForFragments = {
   CardContent,
   CardFooter,
   VariantSelector,
-  // SDUI compound option selector — logic in TS, visual in MDX
+  // SDUI compound option selector -  logic in TS, visual in MDX
   OptionList,
   OptionGroup,
   OptionGroupLabel,
@@ -195,12 +195,14 @@ export async function buildMdxComponents (
         const children = editorMode && props.children != null
           ? React.createElement(
               ThemeEditorPageProvider,
-              { value: pageKey },
-              React.createElement(
-                'div',
-                { 'data-theme-editor-key': pageKey, style: { display: 'contents' } },
-                props.children as React.ReactNode
-              )
+              {
+                value: pageKey,
+                children: React.createElement(
+                  'div',
+                  { 'data-theme-editor-key': pageKey, style: { display: 'contents' } },
+                  props.children as React.ReactNode
+                )
+              }
             )
           : props.children
 

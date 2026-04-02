@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { unstable_noStore as noStore } from 'next/cache'
 import type { Metadata } from 'next'
 import Client, { Local } from '@/lib/client'
 import type { shops } from '@/lib/client'
@@ -45,13 +46,16 @@ export default async function ShopLocaleLayout ({ children, params }: Props) {
     notFound()
   }
 
+  // Always fetch fresh theme so that when the shop updates theme (e.g. from dashboard),
+  // the storefront re-renders with new CSS/fonts without serving a cached layout.
+  noStore()
   const theme = await getShopTheme(shop_id)
   const themeCss = theme ? buildThemeCss(theme) : ''
   const fontLinks = theme ? buildFontLinks(theme) : []
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Preconnect to Google Fonts origin — eliminates handshake latency */}
+      {/* Preconnect to Google Fonts origin -  eliminates handshake latency */}
       {fontLinks.length > 0 && (
         <>
           <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -98,7 +102,7 @@ function contrastColor (hex: string): string {
 function buildThemeCss (theme: shops.Theme): string {
   const vars: string[] = []
 
-  // Primary — used by buttons, links, rings
+  // Primary -  used by buttons, links, rings
   if (isHex(theme.primary_color)) {
     const fg = contrastColor(theme.primary_color)
     vars.push(`--primary: ${theme.primary_color}`)
@@ -108,14 +112,14 @@ function buildThemeCss (theme: shops.Theme): string {
     vars.push(`--sidebar-primary-foreground: ${fg}`)
   }
 
-  // Background — page, card, popover surfaces
+  // Background -  page, card, popover surfaces
   if (isHex(theme.background_color)) {
     vars.push(`--background: ${theme.background_color}`)
     vars.push(`--card: ${theme.background_color}`)
     vars.push(`--popover: ${theme.background_color}`)
   }
 
-  // Accent — secondary surfaces (hover states, badges)
+  // Accent -  secondary surfaces (hover states, badges)
   if (isHex(theme.accent_color)) {
     const accentFg = contrastColor(theme.accent_color)
     vars.push(`--accent: ${theme.accent_color}`)
@@ -125,7 +129,7 @@ function buildThemeCss (theme: shops.Theme): string {
     vars.push(`--muted: ${theme.accent_color}`)
   }
 
-  // Text — primary foreground
+  // Text -  primary foreground
   if (isHex(theme.text_color)) {
     vars.push(`--foreground: ${theme.text_color}`)
     vars.push(`--card-foreground: ${theme.text_color}`)
@@ -137,9 +141,9 @@ function buildThemeCss (theme: shops.Theme): string {
     vars.push(`--muted-foreground: ${theme.text_muted_color}`)
   }
 
-  // Border radius — affects all rounded-* utilities via calc(var(--radius) ± Xpx).
+  // Border radius -  affects all rounded-* utilities via calc(var(--radius) ± Xpx).
   // Only apply when value is a valid CSS length with units (e.g. "0.5rem", "8px").
-  // Bare "0" without units is skipped — the globals.css default (0.625rem) applies instead,
+  // Bare "0" without units is skipped -  the globals.css default (0.625rem) applies instead,
   // preventing calc(var(--radius) - 4px) from becoming negative and clamping to 0 (square).
   const rawRadius = theme.border_radius?.trim()
   if (rawRadius && /^\d+(\.\d+)?(px|rem|em)$/.test(rawRadius)) {

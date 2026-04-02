@@ -19,39 +19,40 @@ const flowName = "orchestrator"
 
 const promptNameOrchestratorRouting = "orchestrator-routing"
 
-// RouterInput — вход промпта роутера (Dotprompt).
+// RouterInput is the input schema for the router prompt (Dotprompt).
 type RouterInput struct {
 	Query string `json:"query"`
 }
 
-// ImagePart — изображение для мультимодального ввода (как в .ai_old_temp): байты через media GetImageBytes, в LLM инлайном.
+// ImagePart is an image part for multimodal input: base64 bytes provided inline.
 type ImagePart struct {
 	MimeType string `json:"mime_type"`
 	Data     string `json:"data"` // base64
 }
 
-// OrchestratorInput — вход стримингового флоу оркестратора.
+// OrchestratorInput is the input to the streaming orchestrator flow.
 type OrchestratorInput struct {
 	Query       string            `json:"query"`
 	History     []core.Message    `json:"history,omitempty"`
-	ShopID      string            `json:"shop_id,omitempty"`      // контекст магазина для инструментов (create_product, update_theme и т.д.)
-	ImageParts  []ImagePart       `json:"image_parts,omitempty"`  // инлайн-части изображений (резолв из image_ids на API через GetImageBytes)
-	ImageIDs    []string          `json:"image_ids,omitempty"`    // media ID — подставлять в create_product/update_product image_ids
-	PageContext *core.PageContext `json:"page_context,omitempty"` // контекст страницы (frontend)
+	ShopID      string            `json:"shop_id,omitempty"`      // shop context for tools (create_product, update_theme, etc.)
+	ImageParts  []ImagePart       `json:"image_parts,omitempty"`  // inline image parts (resolved from image_ids by the API)
+	ImageIDs    []string          `json:"image_ids,omitempty"`    // media IDs (passed through to tools like create_product/update_product)
+	PageContext *core.PageContext `json:"page_context,omitempty"` // frontend page context
 }
 
-// OrchestratorOutput — выход флоу (финальный результат после стрима).
+// OrchestratorOutput is the flow output (final result after streaming completes).
 type OrchestratorOutput struct {
-	TasksCompleted int `json:"tasksCompleted"`
+	TasksCompleted int              `json:"tasksCompleted"`
+	Tasks          []core.AgentTask `json:"tasks,omitempty"` // For evaluation
 }
 
-// GenkitRouter реализует core.Router через Genkit (JSON с задачами).
+// GenkitRouter implements core.Router using Genkit (JSON task list).
 type GenkitRouter struct {
 	G *genkit.Genkit
 }
 
-// extractJSONObject находит в тексте первый объект {...} (по парным скобкам) — на случай если модель добавила префикс типа "Here is the JSON: ".
-func extractJSONObject(s string) string {
+// ExtractJSONObject returns the first {...} object in the text (balanced braces), for cases where the model adds a prefix like "Here is the JSON:".
+func ExtractJSONObject(s string) string {
 	s = strings.TrimSpace(s)
 	start := strings.Index(s, "{")
 	if start < 0 {
@@ -72,7 +73,7 @@ func extractJSONObject(s string) string {
 	return ""
 }
 
-// Route возвращает список задач для агентов (через Dotprompt orchestrator-routing).
+// Route returns the list of agent tasks (via the orchestrator-routing Dotprompt).
 func (r *GenkitRouter) Route(ctx context.Context, query string) (*core.RoutingResult, error) {
 	prompt := genkit.LookupPrompt(r.G, promptNameOrchestratorRouting)
 	if prompt == nil {
@@ -90,7 +91,7 @@ func (r *GenkitRouter) Route(ctx context.Context, query string) (*core.RoutingRe
 		return &core.RoutingResult{Tasks: []core.AgentTask{{Agent: "general", Task: query}}}, nil
 	}
 	raw := resp.Text()
-	jsonStr := extractJSONObject(raw)
+	jsonStr := ExtractJSONObject(raw)
 	if jsonStr == "" {
 		rlog.Warn("router: no JSON object in response, using fallback", "raw", raw)
 		return &core.RoutingResult{Tasks: []core.AgentTask{{Agent: "general", Task: query}}}, nil
@@ -103,15 +104,15 @@ func (r *GenkitRouter) Route(ctx context.Context, query string) (*core.RoutingRe
 	if len(out.Tasks) > 0 {
 		return &out, nil
 	}
-	// Модель могла вернуть формат {"design": "задача"} вместо {"tasks": [...]} — приводим к tasks.
-	if fixed := parseRouterResponseFallback(jsonStr, query); len(fixed.Tasks) > 0 {
+	// The model might return {"design": "..."} instead of {"tasks": [...]} -  normalize to tasks.
+	if fixed := ParseRouterResponseFallback(jsonStr, query); len(fixed.Tasks) > 0 {
 		return fixed, nil
 	}
 	return &core.RoutingResult{Tasks: []core.AgentTask{{Agent: "general", Task: query}}}, nil
 }
 
-// parseRouterResponseFallback разбирает альтернативный формат: объект с ключами design/product/content/general и строковыми значениями (задача).
-func parseRouterResponseFallback(jsonStr string, query string) *core.RoutingResult {
+// ParseRouterResponseFallback parses an alternative format: an object with keys like design/product/general and string values (task).
+func ParseRouterResponseFallback(jsonStr string, query string) *core.RoutingResult {
 	var m map[string]interface{}
 	if err := json.Unmarshal([]byte(jsonStr), &m); err != nil {
 		return nil
@@ -134,10 +135,10 @@ func parseRouterResponseFallback(jsonStr string, query string) *core.RoutingResu
 	return &core.RoutingResult{Tasks: tasks}
 }
 
-// OrchestratorFlow — стриминговый Genkit flow оркестратора (роутинг + агенты).
+// OrchestratorFlow is the streaming Genkit flow (routing + task runners).
 type OrchestratorFlow = *gcore.Flow[OrchestratorInput, OrchestratorOutput, string]
 
-// ExecuteRoutedTasks выполняет список задач выбранными флоу (theme, product, shop-rag) через TaskRunner.
+// ExecuteRoutedTasks runs the routed tasks using the selected runners (theme, product, shop-rag).
 func ExecuteRoutedTasks(
 	ctx context.Context,
 	shopID string,
@@ -151,6 +152,10 @@ func ExecuteRoutedTasks(
 	pageContext *core.PageContext,
 ) (completed int, err error) {
 	for _, t := range tasks {
+		ctx := core.WithCurrentAgent(ctx, t.Agent)
+		if sink := core.GetAgentStepSink(ctx); sink != nil {
+			sink.AgentStep(t.Agent, t.Task)
+		}
 		runner := runners[t.Agent]
 		if runner == nil {
 			rlog.Warn("runner not found, using fallback", "agent", t.Agent)
@@ -165,7 +170,7 @@ func ExecuteRoutedTasks(
 	return completed, nil
 }
 
-// DefineOrchestratorFlow создаёт стриминговый Genkit flow: роутинг + выполнение флоу (theme, product, shop-rag) через TaskRunner.
+// DefineOrchestratorFlow creates the streaming Genkit flow: routing + execution via TaskRunner.
 func DefineOrchestratorFlow(
 	g *genkit.Genkit,
 	router core.Router,
@@ -250,7 +255,7 @@ func DefineOrchestratorFlow(
 			if err != nil {
 				return OrchestratorOutput{}, err
 			}
-			return OrchestratorOutput{TasksCompleted: completed}, nil
+			return OrchestratorOutput{TasksCompleted: completed, Tasks: routing.Tasks}, nil
 		},
 	)
 }

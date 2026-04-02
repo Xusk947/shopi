@@ -392,10 +392,25 @@ func (s *Service) listProductsInternal(ctx context.Context, params *ListProducts
 	return &ListProductsResponse{Products: products, Total: total}, nil
 }
 
+// MockProductID is used by the theme editor when the shop has no products; backend returns a mock product.
+const MockProductID = "no-product"
+
 // GetShopProduct returns a single product by shop and product ID (public storefront). Only active products.
+// If productID is MockProductID ("no-product") and the shop has no products, returns a mock product for preview.
 //
 //encore:api public method=GET path=/shops/:shopID/products/:productID
 func (s *Service) GetShopProduct(ctx context.Context, shopID string, productID string) (*Product, error) {
+	if productID == MockProductID {
+		resp, err := s.listProductsInternal(ctx, &ListProductsParams{ShopID: shopID, Status: string(StatusActive), Limit: 1, Offset: 0})
+		if err != nil {
+			return nil, err
+		}
+		if resp.Total == 0 {
+			return mockProductForShop(shopID), nil
+		}
+		return nil, &errs.Error{Code: errs.NotFound, Message: "product not found"}
+	}
+
 	product, err := s.getProductByID(ctx, productID)
 	if err != nil {
 		return nil, err
@@ -419,6 +434,75 @@ func (s *Service) GetShopProduct(ctx context.Context, shopID string, productID s
 		return nil, err
 	}
 	return product, nil
+}
+
+// mockProductForShop returns a placeholder product for theme editor when the shop has no products.
+// Includes options (e.g. Size) and multiple variants so the theme can preview selectors.
+func mockProductForShop(shopID string) *Product {
+	desc := "No products in the shop yet. Add products to see real data here."
+	now := time.Now()
+
+	// Option "Size" with values S, M, L
+	optSizeID := "mock-opt-size"
+	optValS := ProductOptionValue{ID: "mock-optval-s", OptionID: optSizeID, Value: "S", Position: 0, ImageIDs: nil}
+	optValM := ProductOptionValue{ID: "mock-optval-m", OptionID: optSizeID, Value: "M", Position: 1, ImageIDs: nil}
+	optValL := ProductOptionValue{ID: "mock-optval-l", OptionID: optSizeID, Value: "L", Position: 2, ImageIDs: nil}
+	optSize := ProductOption{
+		ID:        optSizeID,
+		ProductID: MockProductID,
+		Name:      "Size",
+		Position:  0,
+		Values:    []ProductOptionValue{optValS, optValM, optValL},
+		CreatedAt: now,
+	}
+
+	priceS, priceM, priceL := 29.99, 32.99, 35.99
+	variants := []ProductVariant{
+		mockVariant(MockProductID, "mock-var-s", "S", priceS, 0, now, []ProductOptionValue{optValS}),
+		mockVariant(MockProductID, "mock-var-m", "M", priceM, 1, now, []ProductOptionValue{optValM}),
+		mockVariant(MockProductID, "mock-var-l", "L", priceL, 2, now, []ProductOptionValue{optValL}),
+	}
+
+	return &Product{
+		ID:          MockProductID,
+		ShopID:      shopID,
+		Title:       "Sample product",
+		Description: &desc,
+		Slug:        "sample-product",
+		Status:      StatusActive,
+		Vendor:      nil,
+		ProductType: nil,
+		Tags:        nil,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		PublishedAt: &now,
+		Options:     []ProductOption{optSize},
+		Variants:    variants,
+		ImageIDs:    nil,
+	}
+}
+
+func mockVariant(productID, id, title string, price float64, position int, now time.Time, optionValues []ProductOptionValue) ProductVariant {
+	return ProductVariant{
+		ID:                id,
+		ProductID:         productID,
+		Title:             title,
+		SKU:               nil,
+		Barcode:           nil,
+		Price:             &price,
+		CompareAtPrice:    nil,
+		CostPerItem:       nil,
+		InventoryQuantity: 0,
+		Weight:            nil,
+		WeightUnit:        "kg",
+		RequiresShipping:  false,
+		IsTaxable:         false,
+		Position:          position,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+		OptionValues:      optionValues,
+		ImageIDs:          nil,
+	}
 }
 
 func (s *Service) getProductByID(ctx context.Context, productID string) (*Product, error) {

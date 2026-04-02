@@ -15,7 +15,7 @@ import (
 const analyzeIntentFlowName = "analyze-intent"
 const promptNameAnalyzeIntent = "analyze-intent"
 
-// AnalyzeIntentInput — input for step 1 (query and whether user attached images).
+// AnalyzeIntentInput -  input for step 1 (query and whether user attached images).
 type AnalyzeIntentInput struct {
 	Query      string         `json:"query"`
 	History    []core.Message `json:"history,omitempty"`
@@ -23,13 +23,13 @@ type AnalyzeIntentInput struct {
 	ImageIDs   []string       `json:"image_ids,omitempty"`
 }
 
-// analyzeIntentPromptInput — typed input for the analyze-intent prompt (schema: query, has_images).
+// analyzeIntentPromptInput -  typed input for the analyze-intent prompt (schema: query, has_images).
 type analyzeIntentPromptInput struct {
 	Query     string `json:"query"`
 	HasImages bool   `json:"has_images"`
 }
 
-// AnalyzeIntentFlow — non-streaming flow: returns structured intent.
+// AnalyzeIntentFlow -  non-streaming flow: returns structured intent.
 type AnalyzeIntentFlow = *gcore.Flow[AnalyzeIntentInput, AnalyzeIntentOutput, struct{}]
 
 // DefineAnalyzeIntentFlow creates the flow: prompt analyze-intent, parse JSON output.
@@ -52,7 +52,7 @@ func DefineAnalyzeIntentFlow(g *genkit.Genkit) AnalyzeIntentFlow {
 				return AnalyzeIntentOutput{}, err
 			}
 			raw := strings.TrimSpace(resp.Text())
-			jsonStr := extractJSONObject(raw)
+			jsonStr := ExtractJSONObject(raw)
 			if jsonStr == "" {
 				return AnalyzeIntentOutput{}, nil
 			}

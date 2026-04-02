@@ -155,7 +155,7 @@ export function ThemeEditorLayout ({
     setSelection({ type: 'component', componentKey: key })
   }, [])
 
-  /** Called after color/MDX save — updates local override so inspector shows fresh body */
+  /** Called after color/MDX save -  updates local override so inspector shows fresh body */
   const handleMdxBodyChange = useCallback((newBody: string) => {
     if (!selection) return
     if (selection.type === 'page') {

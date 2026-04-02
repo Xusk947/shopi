@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Loader2 } from "lucide-react"
 import type { products, media } from "@/lib/client"
 import { ImageUpload, ImageGallery } from "@/components/image-upload"
-import Client, { Local } from "@/lib/client"
+import { api } from "@/lib/api"
 
 type ProductVariant = products.ProductVariant
 type MediaFile = media.MediaFile
@@ -27,10 +27,6 @@ export function VariantEditDialog({ variant, open, onClose, onSave, shopId, toke
   const [images, setImages] = useState<MediaFile[]>([])
   const [loadingImages, setLoadingImages] = useState(false)
 
-  const encoreClient = new Client(Local, {
-    auth: () => token
-  })
-
   useEffect(() => {
     setEditedVariant(variant)
     loadImages()
@@ -41,7 +37,7 @@ export function VariantEditDialog({ variant, open, onClose, onSave, shopId, toke
       setLoadingImages(true)
       try {
         const loadedImages = await Promise.all(
-          variant.image_ids.map(id => encoreClient.media.GetMedia(id))
+          variant.image_ids.map(id => api.media.GetMedia(id))
         )
         setImages(loadedImages)
       } catch (err) {
@@ -66,7 +62,7 @@ export function VariantEditDialog({ variant, open, onClose, onSave, shopId, toke
 
   const handleImageRemove = async (mediaId: string) => {
     try {
-      await encoreClient.media.DeleteMedia(mediaId)
+      await api.media.DeleteMedia(mediaId)
       setImages(prev => prev.filter(img => img.id !== mediaId))
       setEditedVariant({
         ...editedVariant,

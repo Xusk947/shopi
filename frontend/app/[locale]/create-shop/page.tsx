@@ -7,7 +7,9 @@ import { ArrowLeft, Loader2, Plus, Send, Mic, X } from 'lucide-react'
 import { getChatImageUrl } from '@/lib/chat-ws'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth-client'
-import Client, { Local } from '@/lib/client'
+import Client from '@/lib/client'
+import { getApiBaseUrl } from '@/lib/api-base-url'
+import { api } from '@/lib/api'
 import { toast } from 'sonner'
 import { MessageList } from '@/components/floating-chat/message-list'
 import { CreateShopAssistantContent } from '@/components/floating-chat/chat-blocks'
@@ -51,13 +53,14 @@ export default function CreateShopPage() {
   const sessionTokenRef = useRef<string | null>(null)
   sessionTokenRef.current = session?.session?.token ?? null
 
-  const clientRef = useRef<Client | null>(null)
-  if (typeof window !== 'undefined' && !clientRef.current) {
-    clientRef.current = new Client(Local, {
+  // Only for StreamCreateShop (streaming response); all other API calls use api (server)
+  const streamClientRef = useRef<Client | null>(null)
+  if (typeof window !== 'undefined' && !streamClientRef.current) {
+    streamClientRef.current = new Client(getApiBaseUrl(), {
       auth: () => sessionTokenRef.current ?? '',
     })
   }
-  const client = clientRef.current
+  const streamClient = streamClientRef.current
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -66,15 +69,15 @@ export default function CreateShopPage() {
   }, [isPending, session, router, locale])
 
   useEffect(() => {
-    if (!session || !client) return
-    client.shops
+    if (!session) return
+    api.shops
       .ListUserShops()
       .then((data) => {
         const first = data.shops?.[0]
         if (first?.id) setUploadShopId(first.id)
       })
       .catch(() => {})
-  }, [session, client])
+  }, [session])
 
   const scrollToBottom = useCallback(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -82,10 +85,7 @@ export default function CreateShopPage() {
 
   const uploadImages = useCallback(
     async (files: File[]): Promise<string[]> => {
-      if (!client || files.length === 0) {
-        if (files.length > 0 && !client) toast.error('App is still loading. Try again in a moment.')
-        return []
-      }
+      if (files.length === 0) return []
       const shopId = uploadShopId ?? PENDING_SHOP_ID
       const ids: string[] = []
       const toUpload = files.slice(0, Math.min(MAX_IMAGES - pendingImageIds.length, 10))
@@ -98,7 +98,7 @@ export default function CreateShopPage() {
         }
         try {
           const { upload_url: uploadUrl, session_id: sessionId } =
-            await client.media.CreateUploadURL({
+            await api.media.CreateUploadURL({
               shop_id: shopId,
               filename: file.name,
               mime_type: file.type,
@@ -113,7 +113,7 @@ export default function CreateShopPage() {
             lastError = `Upload failed for "${file.name}" (${putRes.status})`
             continue
           }
-          const { media } = await client.media.CompleteUpload({
+          const { media } = await api.media.CompleteUpload({
             session_id: sessionId,
             original_filename: file.name,
             alt_text: file.name,
@@ -128,7 +128,7 @@ export default function CreateShopPage() {
       if (lastError && ids.length === 0) toast.error(lastError)
       return ids
     },
-    [uploadShopId, client, pendingImageIds.length]
+    [uploadShopId, pendingImageIds.length]
   )
 
   const onFilesChange = useCallback(
@@ -154,7 +154,7 @@ export default function CreateShopPage() {
     const text = input.trim()
     const imageIdsToSend = [...pendingImageIds]
     const hasImages = imageIdsToSend.length > 0
-    if ((!text && !hasImages) || !client || streaming) return
+    if ((!text && !hasImages) || !streamClient || streaming) return
 
     const userMsg: LocalMessage = {
       id: `u-${Date.now()}`,
@@ -175,7 +175,7 @@ export default function CreateShopPage() {
     const history = messages.map((m) => ({ role: m.role, content: m.content }))
 
     try {
-      const resp = await client.ai.StreamCreateShop(
+      const resp = await streamClient.ai.StreamCreateShop(
         'POST',
         JSON.stringify({ query: text || '', history, image_ids: imageIdsToSend })
       )
@@ -254,7 +254,7 @@ export default function CreateShopPage() {
       setStreamingContent('')
       scrollToBottom()
     }
-  }, [input, messages, streaming, client, scrollToBottom, pendingImageIds])
+  }, [input, messages, streaming, streamClient, scrollToBottom, pendingImageIds])
 
   if (isPending || !session) {
     return (

@@ -26,6 +26,7 @@ export function FloatingChat() {
     thinking,
     streamingContent,
     streamingToolCalls,
+    streamingAgentSteps,
     scrollContainerRef,
     fileInputRef,
     sendMessage,
@@ -83,6 +84,7 @@ export function FloatingChat() {
                 thinking={thinking}
                 streamingContent={streamingContent}
                 streamingToolCalls={streamingToolCalls}
+                streamingAgentSteps={streamingAgentSteps}
               />
               <ChatInput
                 input={input}

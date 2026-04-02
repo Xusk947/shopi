@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
-import Client, { Local } from '@/lib/client'
+import Client from '@/lib/client'
+import { getApiBaseUrl } from '@/lib/api-base-url'
 import { AUTH_COOKIE_NAME } from '@/lib/auth-constants'
 
 /**
@@ -19,5 +20,5 @@ export async function getAuth (): Promise<{ token: string } | null> {
 export async function getClient (): Promise<Client | null> {
   const auth = await getAuth()
   if (!auth) return null
-  return new Client(Local, { auth: auth.token })
+  return new Client(getApiBaseUrl(), { auth: auth.token })
 }

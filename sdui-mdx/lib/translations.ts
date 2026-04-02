@@ -16,7 +16,7 @@ const apiBase = (typeof process !== 'undefined' && process.env.ENCORE_API_URL) |
 const cacheYaml: Record<string, Record<string, string>> = {}
 const cacheApi: Record<string, Record<string, string>> = {}
 
-/** Рекурсивно разворачивает объект в плоский ключ через точку */
+/** Recursively flattens an object into dot-separated keys. */
 function flatten (obj: Record<string, unknown>, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(obj)) {
@@ -58,7 +58,7 @@ async function loadTranslationsFromApi (shopId: string, locale: string): Promise
   try {
     const url = `${apiBase.replace(/\/$/, '')}/shops/${encodeURIComponent(shopId)}/translations/${encodeURIComponent(locale)}`
     // In dev: no-store so theme editor changes apply immediately.
-    // In prod: revalidate every 30s — good balance between freshness and performance.
+    // In prod: revalidate every 30s -  good balance between freshness and performance.
     const fetchOpts: RequestInit = process.env.NODE_ENV === 'production'
       ? { next: { revalidate: 30 } }
       : { cache: 'no-store' }
@@ -79,8 +79,8 @@ async function loadTranslationsFromApi (shopId: string, locale: string): Promise
 export type TFunction = (key: string) => string
 
 /**
- * Возвращает объект для scope: { t }.
- * Сначала запрашивает переводы из API (тема магазина), при ошибке или пустом ответе — из YAML.
+ * Returns the scope object: { t }.
+ * Tries API translations first (shop theme); on error or empty response falls back to YAML.
  */
 export async function getTranslations (shopId: string, locale: string): Promise<{ t: TFunction }> {
   const fromApi = await loadTranslationsFromApi(shopId, locale)

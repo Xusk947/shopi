@@ -31,8 +31,8 @@ func RunAgentLLM(
 		opts = append(opts, ai.WithTools(tools...))
 	}
 
-	// GenerateStream сам добавляет WithStreaming внутри — свой WithStreaming не передаём,
-	// иначе "cannot set stream callback more than once". Чанки прокидываем в цикле ниже.
+	// GenerateStream adds WithStreaming internally, so do not pass a custom WithStreaming option here,
+	// otherwise you'll get "cannot set stream callback more than once". Forward chunks in the loop below.
 	stream := genkit.GenerateStream(ctx, g, opts...)
 	var finalResp *ai.ModelResponse
 	for v, err := range stream {
@@ -53,7 +53,7 @@ func RunAgentLLM(
 		}
 	}
 	if finalResp != nil {
-		rlog.Info("LLM response", "agent", agentName)
+		rlog.Info("model response", "agent", agentName)
 	}
 	return nil
 }

@@ -18,7 +18,7 @@ const themeFlowName = "design-theme"
 
 const promptNameDesignTheme = "design-theme"
 
-// ThemeFlowInput — вход флоу смены темы (цвета, палитра, шрифты, закругления).
+// ThemeFlowInput is the input for the theme design flow (colors, palette, fonts, radius).
 type ThemeFlowInput struct {
 	Query       string            `json:"query"`
 	ShopID      string            `json:"shop_id,omitempty"`
@@ -26,14 +26,14 @@ type ThemeFlowInput struct {
 	PageContext *core.PageContext `json:"page_context,omitempty"`
 }
 
-// ThemeFlowOutput — выход флоу (пока пустой; стрим идёт в sendChunk).
+// ThemeFlowOutput is the flow output (currently empty; streaming happens via sendChunk).
 type ThemeFlowOutput struct{}
 
-// ThemeFlow — стриминговый флоу агента темы.
+// ThemeFlow is the streaming flow for the theme agent.
 type ThemeFlow = *gcore.Flow[ThemeFlowInput, ThemeFlowOutput, string]
 
-// DefineThemeFlow создаёт стриминговый флоу: промпт design-theme + инструменты темы/палитры.
-// designTools должны включать update_theme, suggest_palette (и при необходимости update_shop).
+// DefineThemeFlow creates the streaming flow: design-theme prompt + theme/palette tools.
+// designTools should include update_theme, suggest_palette (and optionally update_shop).
 func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 	return genkit.DefineStreamingFlow(g, themeFlowName,
 		func(ctx context.Context, input ThemeFlowInput, sendChunk gcore.StreamCallback[string]) (ThemeFlowOutput, error) {
@@ -45,7 +45,7 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 			query := input.Query
 			if input.ShopID != "" {
 				if resp, err := shops.GetThemeRenderError(ctx, input.ShopID); err == nil && resp != nil && resp.Message != nil && *resp.Message != "" {
-					query = fmt.Sprintf("[Theme preview reported this error — please fix it:\n%s]\n\n%s", *resp.Message, query)
+					query = fmt.Sprintf("[Theme preview reported this error -  please fix it:\n%s]\n\n%s", *resp.Message, query)
 				}
 			}
 
@@ -85,8 +85,8 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 						return ThemeFlowOutput{}, nil
 					}
 					if noValidCandidates && streamedText.Len() == 0 {
-						// Gemini иногда отдаёт пустой/невалидный candidate в stream-режиме.
-						// Fallback на non-stream execute (тот же agentic loop с инструментами).
+						// Some models may return an empty/invalid candidate in streaming mode.
+						// Fall back to non-stream execute (same agentic loop with tools).
 						resp, fallbackErr := prompt.Execute(ctx, opts...)
 						if fallbackErr == nil {
 							if text := strings.TrimSpace(resp.Text()); text != "" && sendChunk != nil {
@@ -94,7 +94,7 @@ func DefineThemeFlow(g *genkit.Genkit, designTools []ai.ToolRef) ThemeFlow {
 							}
 							return ThemeFlowOutput{}, nil
 						}
-						// Fallback тоже упал — даём пользователю короткое сообщение и возвращаем ошибку.
+						// Fallback also failed -  return a short message and propagate the error.
 						if sendChunk != nil {
 							_ = sendChunk(ctx, "Couldn't complete the design change. Please try again or rephrase.")
 						}

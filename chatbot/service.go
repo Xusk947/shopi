@@ -14,7 +14,7 @@ var db = sqldb.NewDatabase("chatbot", sqldb.DatabaseConfig{
 	Migrations: "./migrations",
 })
 
-// ChatContextCluster — Redis для кэша активного контекста чата (используется в send_message).
+// ChatContextCluster is a cache cluster for storing active chat context (used in send_message).
 var ChatContextCluster = cache.NewCluster("chatbot-context", cache.ClusterConfig{
 	EvictionPolicy: cache.AllKeysLRU,
 })

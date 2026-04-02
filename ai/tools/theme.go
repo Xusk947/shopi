@@ -20,7 +20,7 @@ func isNotFoundErr(err error) bool {
 	return strings.Contains(s, "not_found") || strings.Contains(s, "not found")
 }
 
-// UpdateThemeInput — вход для update_theme. Все поля опциональны (обновляются только переданные).
+// UpdateThemeInput is the input for update_theme. All fields are optional (only provided fields are updated).
 type UpdateThemeInput struct {
 	PrimaryColor    string `json:"primary_color,omitempty" jsonschema_description:"Primary brand color (hex, e.g. #111111)"`
 	BackgroundColor string `json:"background_color,omitempty" jsonschema_description:"Background color (hex)"`
@@ -32,42 +32,42 @@ type UpdateThemeInput struct {
 	BorderRadius    string `json:"border_radius,omitempty" jsonschema_description:"Border radius (e.g. 0.5rem)"`
 }
 
-// UpdateThemePageInput — вход для update_theme_page.
+// UpdateThemePageInput is the input for update_theme_page.
 type UpdateThemePageInput struct {
 	Route   string `json:"route" jsonschema_description:"Page route (e.g. /products, /about)"`
-	Name    string `json:"name" jsonschema_description:"Page display name"`
+	Name    string `json:"name,omitempty" jsonschema_description:"Optional human-readable page title for the UI (e.g. Products, Cart, Home). Do not use tool names like get_theme_page."`
 	MdxBody string `json:"mdx_body" jsonschema_description:"MDX content of the page"`
 }
 
-// GetThemePageInput — вход для get_theme_page.
+// GetThemePageInput is the input for get_theme_page.
 type GetThemePageInput struct {
 	Route string `json:"route" jsonschema_description:"Page route (e.g. /products, /about)"`
 }
 
-// GetThemeComponentInput — вход для get_theme_component.
+// GetThemeComponentInput is the input for get_theme_component.
 type GetThemeComponentInput struct {
 	ComponentKey string `json:"component_key" jsonschema_description:"Component key (e.g. shop/header)"`
 }
 
-// UpdateThemeComponentInput — вход для update_theme_component.
+// UpdateThemeComponentInput is the input for update_theme_component.
 type UpdateThemeComponentInput struct {
 	ComponentKey string `json:"component_key" jsonschema_description:"Component key (e.g. shop/header)"`
 	MdxBody      string `json:"mdx_body" jsonschema_description:"MDX content of the component"`
 }
 
-// SuggestPaletteInput — вход для suggest_palette. Оба поля опциональны: либо описание стиля, либо текущие hex-цвета для доработки палитры.
+// SuggestPaletteInput is the input for suggest_palette. Both fields are optional: either a style description or current hex colors to refine.
 type SuggestPaletteInput struct {
 	Description string   `json:"description,omitempty" jsonschema_description:"Style or mood (e.g. pink website, minimal dark theme). Use when user wants a new palette by description."`
 	CurrentHex  []string `json:"current_hexes,omitempty" jsonschema_description:"Current hex colors to complement or improve. Optional; use when refining existing palette."`
 }
 
-// ListGoogleFontsInput — вход для list_google_fonts.
+// ListGoogleFontsInput is the input for list_google_fonts.
 type ListGoogleFontsInput struct {
 	Query string `json:"query,omitempty" jsonschema_description:"Optional search query, e.g. inter, serif, mono"`
 	Limit int    `json:"limit,omitempty" jsonschema_description:"Optional max number of fonts to return (default 100, max 200)"`
 }
 
-// UpsertThemeTranslationInput — вход для upsert_theme_translation.
+// UpsertThemeTranslationInput is the input for upsert_theme_translation.
 type UpsertThemeTranslationInput struct {
 	Locale string `json:"locale" jsonschema_description:"Locale code (e.g. en, ru)"`
 	Key    string `json:"key" jsonschema_description:"Translation key (e.g. shop.cta or component.banner.title)"`
@@ -189,7 +189,7 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 		},
 	)
 
-		updateThemeComponent := genkit.DefineTool(g, "update_theme_component",
+	updateThemeComponent := genkit.DefineTool(g, "update_theme_component",
 		"Creates or updates a theme component's MDX by key (e.g. shop/header). Use for both new and existing components. Requires component_key and mdx_body. Saves to the backend so the component persists after reload.",
 		func(tc *ai.ToolContext, in UpdateThemeComponentInput) (string, error) {
 			shopID := ShopIDFromContext(tc.Context)
@@ -246,11 +246,11 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 	)
 
 	// suggest_palette uses the same Genkit instance to generate LLM response
-		suggestPalette := genkit.DefineTool(g, "suggest_palette",
+	suggestPalette := genkit.DefineTool(g, "suggest_palette",
 		"Suggests 5 color hex codes for a theme. Input: description (e.g. minimal dark theme) or current_hexes to get complementary colors. Returns JSON array of 5 hex strings to use with update_theme.",
 		func(tc *ai.ToolContext, in SuggestPaletteInput) (string, error) {
 			prompt := "Suggest exactly 5 color hex codes for a storefront theme that looks premium, not cheap. " +
-				"Rules: (1) Use muted, complex shades—no pure RGB (e.g. wine/terracotta instead of red, deep indigo instead of pure blue, ivory instead of #ffffff). " +
+				"Rules: (1) Use muted, complex shades- no pure RGB (e.g. wine/terracotta instead of red, deep indigo instead of pure blue, ivory instead of #ffffff). " +
 				"(2) Prefer monochrome (one hue + shades), or achromatic + one accent, or analogous (neighboring hues). " +
 				"(3) Follow 60-30-10: ~60% neutral background, ~30% secondary, ~10% accent for CTAs only. " +
 				"(4) Colors should feel calm and allow breathing space. "
@@ -261,8 +261,8 @@ func registerThemeTools(g *genkit.Genkit) []ai.ToolRef {
 				prompt += "Current colors: " + strings.Join(in.CurrentHex, ", ") + ". Suggest complementary or improved palette (keep muted/premium). "
 			}
 			prompt += "Reply with only a JSON array of 5 strings, e.g. [\"#hex1\", \"#hex2\", \"#hex3\", \"#hex4\", \"#hex5\"]."
-			// Лимит 1024: у моделей с «мышлением» (thoughts) часть токенов уходит на reasoning;
-			// 256 не хватало — ответ обрезался на первом же hex (finishReason: MAX_TOKENS).
+			// Limit 1024: on models with "thoughts", some tokens go to reasoning;
+			// 256 was not enough -  the response got cut off on the first hex (finishReason: MAX_TOKENS).
 			resp, err := genkit.Generate(tc.Context, g,
 				ai.WithPrompt(prompt),
 				ai.WithConfig(&genai.GenerateContentConfig{MaxOutputTokens: int32(1024)}),

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import Client, { Local } from './client';
+import { api } from './api';
 import { authClient } from './auth-client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -110,11 +110,8 @@ const ProductGridComponent: React.FC<ComponentProps> = ({ props = {}, children }
   useEffect(() => {
     if (dataSource === 'top-products' && shopId && session) {
       const fetchProducts = async () => {
-        const client = new Client(Local, {
-          auth: () => session.session.token
-        });
         try {
-          const resp = await client.products.ListProducts({
+          const resp = await api.products.ListProducts({
             ShopID: shopId,
             Limit: 8,
             Status: "active",

@@ -8,14 +8,14 @@ import (
 )
 
 
-// TestExecuteRoutedTasks_unit проверяет вызов раннеров (флоу) по списку задач (без LLM).
+// TestExecuteRoutedTasks_unit checks that runners are invoked for a task list (no model calls).
 func TestExecuteRoutedTasks_unit(t *testing.T) {
 	designRunner := &mockRunner{task: ""}
 	fallbackRunner := &mockRunner{task: ""}
 	router := &mockRouter{response: &core.RoutingResult{
-		Tasks: []core.AgentTask{{Agent: "design", Task: "Сделать кнопку красной"}},
+		Tasks: []core.AgentTask{{Agent: "design", Task: "Make the button red"}},
 	}}
-	routing, err := router.Route(context.Background(), "Сделай кнопку красной")
+	routing, err := router.Route(context.Background(), "Make the button red")
 	if err != nil {
 		t.Fatalf("router: %v", err)
 	}
@@ -28,8 +28,8 @@ func TestExecuteRoutedTasks_unit(t *testing.T) {
 	if n != 1 {
 		t.Errorf("expected 1 task completed, got %d", n)
 	}
-	if designRunner.task != "Сделать кнопку красной" {
-		t.Errorf("expected design task %q, got %q", "Сделать кнопку красной", designRunner.task)
+	if designRunner.task != "Make the button red" {
+		t.Errorf("expected design task %q, got %q", "Make the button red", designRunner.task)
 	}
 }
 

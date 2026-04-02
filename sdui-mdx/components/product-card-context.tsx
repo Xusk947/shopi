@@ -391,7 +391,7 @@ export function ProductCardDescription () {
   const { product } = useProductCard()
   return (
     <p className="text-muted-foreground text-sm line-clamp-2">
-      {product.description || '—'}
+      {product.description || '- '}
     </p>
   )
 }

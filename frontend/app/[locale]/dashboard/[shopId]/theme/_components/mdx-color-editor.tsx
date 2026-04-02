@@ -144,7 +144,7 @@ export function MdxColorEditor ({ mdxBody, onSave, onLivePreview, saving, disabl
   const entries = useMemo(() => extractColorEntries(mdxBody), [mdxBody])
   const [overrides, setOverrides] = useState<Record<string, string>>({})
 
-  // Single ref that always holds the latest values — updated via effect
+  // Single ref that always holds the latest values -  updated via effect
   const latestRef = useRef({ mdxBody, overrides, onSave })
   React.useEffect(() => { latestRef.current = { mdxBody, overrides, onSave } })
 

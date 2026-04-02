@@ -9,13 +9,13 @@ import (
 	"encore.app/ai/tools"
 	"encore.app/products"
 	"encore.app/shops"
-	"github.com/firebase/genkit/go/genkit"
 	gcore "github.com/firebase/genkit/go/core"
+	"github.com/firebase/genkit/go/genkit"
 )
 
 const createShopFlowName = "create-shop"
 
-// CreateShopFlowInput — input for the shop-creation flow (no shop_id yet).
+// CreateShopFlowInput -  input for the shop-creation flow (no shop_id yet).
 type CreateShopFlowInput struct {
 	Query      string         `json:"query"`
 	History    []core.Message `json:"history,omitempty"`
@@ -23,23 +23,23 @@ type CreateShopFlowInput struct {
 	ImageIDs   []string       `json:"image_ids,omitempty"`
 }
 
-// CreateShopFlowOutput — output: shop_id and name after creation; stream sends status codes (create_shop.*).
+// CreateShopFlowOutput -  output: shop_id and name after creation; stream sends status codes (create_shop.*).
 type CreateShopFlowOutput struct {
 	ShopID string `json:"shop_id,omitempty"`
 	Name   string `json:"name,omitempty"` // for frontend interpolation when showing CodeDone
 }
 
-// CreateShopFlow — streaming flow: orchestrates analyze-intent → shop-name → create_shop → palette → fonts → first-product → theme-edit → create_product.
+// CreateShopFlow -  streaming flow: orchestrates analyze-intent → shop-name → create_shop → palette → fonts → first-product → theme-edit → create_product.
 type CreateShopFlow = *gcore.Flow[CreateShopFlowInput, CreateShopFlowOutput, string]
 
-// CreateShopDeps — dependencies for the create-shop orchestrator (step flows).
+// CreateShopDeps -  dependencies for the create-shop orchestrator (step flows).
 type CreateShopDeps struct {
-	G              *genkit.Genkit
-	AnalyzeIntent  AnalyzeIntentFlow
-	ShopName       ShopNameFlow
-	ShopPalette    ShopPaletteFlow
-	ShopFonts      ShopFontsFlow
-	FirstProduct   FirstProductFlow
+	G             *genkit.Genkit
+	AnalyzeIntent AnalyzeIntentFlow
+	ShopName      ShopNameFlow
+	ShopPalette   ShopPaletteFlow
+	ShopFonts     ShopFontsFlow
+	FirstProduct  FirstProductFlow
 }
 
 // DefineCreateShopFlow creates the streaming flow that runs step flows in order, calls shops/products APIs, and streams status.
@@ -115,15 +115,25 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 					break
 				}
 			}
-			
+
 			// Send palette details
 			if paletteOut.Palette.Primary != "" {
 				colors := []string{}
-				if paletteOut.Palette.Primary != "" { colors = append(colors, `"`+paletteOut.Palette.Primary+`"`) }
-				if paletteOut.Palette.Background != "" { colors = append(colors, `"`+paletteOut.Palette.Background+`"`) }
-				if paletteOut.Palette.Accent != "" { colors = append(colors, `"`+paletteOut.Palette.Accent+`"`) }
-				if paletteOut.Palette.Foreground != "" { colors = append(colors, `"`+paletteOut.Palette.Foreground+`"`) }
-				if paletteOut.Palette.Secondary != "" { colors = append(colors, `"`+paletteOut.Palette.Secondary+`"`) }
+				if paletteOut.Palette.Primary != "" {
+					colors = append(colors, `"`+paletteOut.Palette.Primary+`"`)
+				}
+				if paletteOut.Palette.Background != "" {
+					colors = append(colors, `"`+paletteOut.Palette.Background+`"`)
+				}
+				if paletteOut.Palette.Accent != "" {
+					colors = append(colors, `"`+paletteOut.Palette.Accent+`"`)
+				}
+				if paletteOut.Palette.Foreground != "" {
+					colors = append(colors, `"`+paletteOut.Palette.Foreground+`"`)
+				}
+				if paletteOut.Palette.Secondary != "" {
+					colors = append(colors, `"`+paletteOut.Palette.Secondary+`"`)
+				}
 				send(CodeStatusPickingPalette + `|{"palette":[` + strings.Join(colors, ",") + `]}`)
 			}
 
@@ -141,11 +151,20 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 					break
 				}
 			}
+			// Defaults: avoid "Inter Inter" -  use distinct heading vs body when missing or same
 			if fontsOut.Fonts.Heading == "" {
-				fontsOut.Fonts.Heading = "Inter"
+				fontsOut.Fonts.Heading = "Poppins"
 			}
 			if fontsOut.Fonts.Body == "" {
 				fontsOut.Fonts.Body = "Inter"
+			}
+			if fontsOut.Fonts.Heading == fontsOut.Fonts.Body {
+				// Same font for both: keep body, pick a different heading
+				if fontsOut.Fonts.Body == "Inter" {
+					fontsOut.Fonts.Heading = "Poppins"
+				} else {
+					fontsOut.Fonts.Heading = "Montserrat"
+				}
 			}
 			send(CodeStatusPickingFonts + `|{"fonts":{"heading":"` + fontsOut.Fonts.Heading + `","body":"` + fontsOut.Fonts.Body + `"}}`)
 
@@ -230,13 +249,13 @@ func DefineCreateShopFlow(deps CreateShopDeps) CreateShopFlow {
 						})
 						priceStr = fmt.Sprintf("%.2f", *firstOut.FirstProduct.Price)
 					}
-					
+
 					// Send product detail
 					imgUrl := ""
 					if len(params.ImageIDs) > 0 {
 						imgUrl = "/cdn/" + params.ImageIDs[0]
 					}
-					
+
 					// Escape title for JSON
 					escapedTitle := strings.ReplaceAll(firstOut.FirstProduct.Title, `"`, `\"`)
 					send(CodeStatusFirstProductAdded + `|{"product":{"title":"` + escapedTitle + `","price":"` + priceStr + `","imageUrl":"` + imgUrl + `"}}`)

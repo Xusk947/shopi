@@ -1,0 +1,56 @@
+{
+  "$schema": "https://encore.dev/schemas/infra.schema.json",
+  "metadata": {
+    "app_id": "shopi",
+    "env_name": "development",
+    "env_type": "development",
+    "cloud": "local",
+    "base_url": "http://localhost:8080"
+  },
+  "secrets": {
+    "EmbedderURL": { "$env": "EMBEDDER_URL" },
+    "GeminiAPIKey": { "$env": "GEMINI_API_KEY" },
+    "GoogleClientID": { "$env": "GOOGLE_CLIENT_ID" },
+    "GoogleClientSecret": { "$env": "GOOGLE_CLIENT_SECRET" }
+  },
+  "sql_servers": [
+    {
+      "host": "postgres:5432",
+      "databases": {
+        "ai_logs": { "username": "shopi", "password": { "$env": "DB_PASSWORD" } },
+        "auth": { "username": "shopi", "password": { "$env": "DB_PASSWORD" } },
+        "chatbot": { "username": "shopi", "password": { "$env": "DB_PASSWORD" } },
+        "media": { "username": "shopi", "password": { "$env": "DB_PASSWORD" } },
+        "products": { "username": "shopi", "password": { "$env": "DB_PASSWORD" } },
+        "shops": { "username": "shopi", "password": { "$env": "DB_PASSWORD" } }
+      }
+    }
+  ],
+  "pubsub": [
+    {
+      "type": "nsq",
+      "hosts": "nsq:4150",
+      "topics": {
+        "theme-page-updated": { "name": "theme-page-updated", "subscriptions": { "ai-index-theme-page": { "name": "ai-index-theme-page" } } },
+        "theme-component-updated": { "name": "theme-component-updated", "subscriptions": { "ai-index-theme-component": { "name": "ai-index-theme-component" } } },
+        "product-updated": { "name": "product-updated", "subscriptions": { "ai-index-product": { "name": "ai-index-product" } } }
+      }
+    }
+  ],
+  "object_storage": [
+    {
+      "type": "s3",
+      "region": "us-east-1",
+      "endpoint": "http://minio:9000",
+      "access_key_id": "minioadmin",
+      "secret_access_key": "minioadmin",
+      "buckets": {
+        "media-cache": {
+          "name": "shopi-media-cache",
+          "public_base_url": "http://localhost:9000/shopi-media-cache"
+        },
+        "media-originals": { "name": "shopi-media-originals" }
+      }
+    }
+  ]
+}

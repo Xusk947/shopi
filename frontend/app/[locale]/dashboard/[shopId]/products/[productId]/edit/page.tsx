@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import Client, { Local } from "@/lib/client"
+import { api } from "@/lib/api"
 import type { products, media } from "@/lib/client"
 import { ImageUpload, ImageGallery } from "@/components/image-upload"
 import { useAutoSave } from "./_components/use-auto-save"
@@ -59,10 +59,6 @@ export default function ProductEditPage() {
     variants: [] as ProductVariant[]
   })
 
-  const encoreClient = new Client(Local, {
-    auth: () => session?.session.token || ""
-  })
-
   useEffect(() => {
     if (!isPending && !session) {
       router.push(`/${locale}`)
@@ -84,7 +80,7 @@ export default function ProductEditPage() {
 
   const fetchProduct = async () => {
     try {
-      const data = await encoreClient.products.GetProduct(productId)
+      const data = await api.products.GetProduct(productId)
 
       const options = data.options || []
       const variants = data.variants || []
@@ -111,7 +107,7 @@ export default function ProductEditPage() {
       if (duplicateVariants.length > 0) {
         console.log('🗑️ [CLEANUP] Deleting duplicate variants:', duplicateVariants.map(v => v.title))
         await Promise.all(
-          duplicateVariants.map(v => encoreClient.products.DeleteVariant(v.id).catch(err =>
+          duplicateVariants.map(v => api.products.DeleteVariant(v.id).catch(err =>
             console.error(`Failed to delete variant ${v.id}:`, err)
           ))
         )
@@ -144,7 +140,7 @@ export default function ProductEditPage() {
     setLoadingImages(true)
     try {
       const imagePromises = imageIds.map(id =>
-        encoreClient.media.GetMedia(id)
+        api.media.GetMedia(id)
       )
       const loadedImages = await Promise.all(imagePromises)
       setImages(loadedImages)
@@ -235,7 +231,7 @@ export default function ProductEditPage() {
     try {
       // 1. Update basic product info if changed
       if (productChanged) {
-        await encoreClient.products.UpdateProduct(productId, {
+        await api.products.UpdateProduct(productId, {
           title: formData.title,
           description: formData.description,
           slug: formData.slug.trim() || (product.slug ?? ''),
@@ -256,7 +252,7 @@ export default function ProductEditPage() {
         const validValues = option.values?.filter(v => v.value.trim()) || []
 
         if (option.id.startsWith('temp-')) {
-          const resp = await encoreClient.products.CreateOption(productId, {
+          const resp = await api.products.CreateOption(productId, {
             product_id: productId,
             name: option.name,
             position: option.position,
@@ -268,7 +264,7 @@ export default function ProductEditPage() {
           currentOptions[optionIndex] = resp.option!
           needsRefetch = true
         } else {
-          const updatedOption = await encoreClient.products.UpdateOption(option.id, {
+          const updatedOption = await api.products.UpdateOption(option.id, {
             name: option.name,
             position: option.position,
             values: validValues.map(v => ({
@@ -313,7 +309,7 @@ export default function ProductEditPage() {
           }
 
           if (variant.id.startsWith('temp-')) {
-            await encoreClient.products.CreateVariant(productId, {
+            await api.products.CreateVariant(productId, {
               product_id: productId,
               title: variant.title,
               sku: variant.sku || "",
@@ -331,7 +327,7 @@ export default function ProductEditPage() {
               image_ids: variant.image_ids || []
             })
           } else {
-            await encoreClient.products.UpdateVariant(variant.id, {
+            await api.products.UpdateVariant(variant.id, {
               title: variant.title || "",
               sku: variant.sku || "",
               barcode: variant.barcode || "",
@@ -352,7 +348,7 @@ export default function ProductEditPage() {
       }
 
       // 4. Final sync
-      const refreshed = await encoreClient.products.GetProduct(productId)
+      const refreshed = await api.products.GetProduct(productId)
       const refreshedOptions = refreshed.options || []
       const refreshedVariants = refreshed.variants || []
       const normalizedOptions = normalizeOptions(refreshedOptions)
@@ -374,7 +370,7 @@ export default function ProductEditPage() {
       console.error('Auto-save failed:', err)
       throw err
     }
-  }, [productId, product, formData, images, loading, encoreClient, aiStreaming])
+  }, [productId, product, formData, images, loading, aiStreaming])
 
   const { status: autoSaveStatus } = useAutoSave({
     data: formData,
@@ -406,7 +402,7 @@ export default function ProductEditPage() {
 
   const handleImageRemove = async (mediaId: string) => {
     try {
-      await encoreClient.media.DeleteMedia(mediaId)
+      await api.media.DeleteMedia(mediaId)
       setImages(prev => prev.filter(img => img.id !== mediaId))
     } catch (err) {
       console.error(err)

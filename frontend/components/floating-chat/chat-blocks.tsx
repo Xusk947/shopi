@@ -129,11 +129,11 @@ export function PlanBlock({ content, className }: { content: string; className?:
   )
 }
 
-// —— Tool preview config: unique icon + label + preview kind per tool ——
+//   Tool preview config: unique icon + label + preview kind per tool  
 type ToolPreviewKind =
-  | 'theme'      // update_theme — color swatches
-  | 'palette'    // suggest_palette — palette swatches
-  | 'page'       // get_theme_page, update_theme_page — route
+  | 'theme'      // update_theme -  color swatches
+  | 'palette'    // suggest_palette -  palette swatches
+  | 'page'       // get_theme_page, update_theme_page -  route
   | 'component'  // get_theme_component, update_theme_component
   | 'product'    // create_product, update_product, etc.
   | 'upload'     // get_upload_url, complete_upload
@@ -141,7 +141,7 @@ type ToolPreviewKind =
   | 'fonts'      // list_google_fonts
   | 'default'
 
-/** Tools that visibly edit store code (theme/page/component) — show "Editing code" badge. */
+/** Tools that visibly edit store code (theme/page/component) -  show "Editing code" badge. */
 const CODE_EDIT_TOOLS = new Set([
   'update_theme', 'update_theme_page', 'update_theme_component',
 ])
@@ -169,6 +169,57 @@ const TOOL_PREVIEW: Record<string, { icon: string; label: string; kind: ToolPrev
 
 function getToolPreview(name: string) {
   return TOOL_PREVIEW[name] ?? { icon: '🔧', label: name, kind: 'default' as ToolPreviewKind }
+}
+
+const PLAN_PREVIEW_MAX = 80
+
+/** Short one-line plan preview for streaming. */
+function planPreview(plan: string): string {
+  const line = plan.replace(/^#+\s*Plan\s*\n?/i, '').split('\n')[0]?.trim() ?? ''
+  return line.length > PLAN_PREVIEW_MAX ? line.slice(0, PLAN_PREVIEW_MAX) + '…' : line
+}
+
+/** Compact list of steps during streaming: short plan + one line per tool (icon, label, status). */
+export function StreamingStepsCompact({
+  plan,
+  toolCalls,
+  className,
+}: {
+  plan?: string
+  toolCalls: Array<{ name: string; result?: string; agent?: ToolCall['agent'] }>
+  className?: string
+}) {
+  const planLine = plan?.trim() ? planPreview(plan) : null
+  return (
+    <div className={cn('space-y-2 text-sm', className)}>
+      {planLine && (
+        <p className="text-muted-foreground text-xs leading-snug truncate" title={planLine}>
+          {planLine}
+        </p>
+      )}
+      {toolCalls.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {toolCalls.map((tc, i) => {
+            const preview = getToolPreview(tc.name)
+            const status = tc.result ? 'done' : '…'
+            const agent = tc.agent ? agentLabel(tc.agent) : null
+            return (
+              <li key={i} className="flex items-center gap-2 text-xs text-foreground/90 flex-wrap">
+                <span className="shrink-0" aria-hidden>{preview.icon}</span>
+                {agent && (
+                  <span className="shrink-0 rounded-full border border-border bg-muted/80 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    {agent}
+                  </span>
+                )}
+                <span className="truncate min-w-0">{preview.label}</span>
+                <span className="shrink-0 text-muted-foreground">{status}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 /** Parse JSON safely and return object or null. */
@@ -323,7 +374,7 @@ export function ToolCallBlock({
       {isCodeEdit && (
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <span className="opacity-80" aria-hidden>{'</>'}</span>
-          <span>Редактирование кода магазина</span>
+          <span>Storefront code editing</span>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -359,20 +410,20 @@ export function ToolCallBlock({
   )
 }
 
-// —— Create-shop stream: outline minimalism, primary only ——
+//   Create-shop stream: outline minimalism, primary only  
 const CREATE_SHOP_STATUS_CONFIG: Record<string, { icon: LucideIcon; label: string }> = {
-  'create_shop.status.analyzing': { icon: Search, label: 'Анализ' },
-  'create_shop.status.picking_name': { icon: Type, label: 'Имя магазина' },
-  'create_shop.status.creating_shop': { icon: Store, label: 'Создание магазина' },
-  'create_shop.status.picking_palette': { icon: Palette, label: 'Палитра' },
-  'create_shop.status.picking_fonts': { icon: FontIcon, label: 'Шрифты' },
-  'create_shop.status.theme_applied': { icon: Brush, label: 'Тема применена' },
-  'create_shop.status.adding_first_product': { icon: Package, label: 'Первый товар' },
-  'create_shop.status.first_product_added': { icon: CheckCircle2, label: 'Товар добавлен' },
-  'create_shop.done': { icon: Check, label: 'Готово' },
-  'create_shop.error.create_shop': { icon: XCircle, label: 'Ошибка создания' },
-  'create_shop.error.theme': { icon: XCircle, label: 'Ошибка темы' },
-  'create_shop.error.create_product': { icon: XCircle, label: 'Ошибка товара' },
+  'create_shop.status.analyzing': { icon: Search, label: 'Analysis' },
+  'create_shop.status.picking_name': { icon: Type, label: 'Shop name' },
+  'create_shop.status.creating_shop': { icon: Store, label: 'Creating shop' },
+  'create_shop.status.picking_palette': { icon: Palette, label: 'Palette' },
+  'create_shop.status.picking_fonts': { icon: FontIcon, label: 'Fonts' },
+  'create_shop.status.theme_applied': { icon: Brush, label: 'Theme applied' },
+  'create_shop.status.adding_first_product': { icon: Package, label: 'First product' },
+  'create_shop.status.first_product_added': { icon: CheckCircle2, label: 'Product added' },
+  'create_shop.done': { icon: Check, label: 'Done' },
+  'create_shop.error.create_shop': { icon: XCircle, label: 'Create shop error' },
+  'create_shop.error.theme': { icon: XCircle, label: 'Theme error' },
+  'create_shop.error.create_product': { icon: XCircle, label: 'Product error' },
 }
 
 export type CreateShopStepDetail = {
@@ -424,7 +475,7 @@ export function parseCreateShopContent(content: string): {
 }
 
 const outlineBlockClass =
-  'rounded-2xl border border-border/50 bg-muted/30 px-4 py-3 text-sm shadow-sm'
+  'rounded-2xl border border-border/40 bg-muted/20 px-4 py-3 text-sm'
 
 function CreateShopStepDetailView({
   code,
@@ -439,14 +490,14 @@ function CreateShopStepDetailView({
     return (
       <div className="mt-4 flex flex-col gap-3 pt-3 border-t border-border/50 w-full">
         <p className="text-muted-foreground text-sm">
-          {detail.shopName ? `Магазин «${detail.shopName}» создан.` : 'Магазин создан.'}
+          {detail.shopName ? `Shop «${detail.shopName}» created.` : 'Shop created.'}
         </p>
         {detail.createdShopId && detail.locale && (
           <a
             href={`/${detail.locale}/dashboard/${detail.createdShopId}`}
             className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors w-fit"
           >
-            Перейти в магазин
+            Go to shop
           </a>
         )}
       </div>
@@ -456,7 +507,7 @@ function CreateShopStepDetailView({
   if (detail.shopName && code === 'create_shop.status.picking_name') {
     return (
       <div className="mt-2 text-xs text-muted-foreground pt-2">
-        Имя: <span className="font-medium text-foreground">«{detail.shopName}»</span>
+        Name: <span className="font-medium text-foreground">«{detail.shopName}»</span>
       </div>
     )
   }
@@ -483,13 +534,13 @@ function CreateShopStepDetailView({
       <div className="mt-2 flex flex-wrap gap-3 pt-2 text-xs">
         {detail.fonts.heading && (
           <div className="flex flex-col gap-0.5">
-            <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Заголовки</span>
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Headings</span>
             <span className="font-medium text-foreground bg-background border border-border/50 rounded-lg px-2 py-1">{detail.fonts.heading}</span>
           </div>
         )}
         {detail.fonts.body && (
           <div className="flex flex-col gap-0.5">
-            <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Текст</span>
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Text</span>
             <span className="font-medium text-foreground bg-background border border-border/50 rounded-lg px-2 py-1">{detail.fonts.body}</span>
           </div>
         )}

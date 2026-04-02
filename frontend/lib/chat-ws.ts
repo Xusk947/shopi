@@ -26,7 +26,7 @@ export function getChatImageUrl(mediaId: string): string {
   return `${getApiBase()}/cdn/${mediaId}`
 }
 
-/** CDN URL with size/fit params — backend serves resized image (smaller file). */
+/** CDN URL with size/fit params -  backend serves resized image (smaller file). */
 export function getCdnImageUrl(
   mediaId: string,
   options?: { w?: number; h?: number; fit?: 'cover' | 'contain' | 'fill' }
@@ -40,7 +40,7 @@ export function getCdnImageUrl(
   return `${base}?${params.toString()}`
 }
 
-// —— Client → Server events & payloads ———
+//   Client → Server events & payloads  - 
 
 export const WS_EVENT = {
   LIST_CHATS: 'list_chats',
@@ -71,7 +71,7 @@ export type ClientEnvelope =
   | { event: 'send_message'; payload: SendMessagePayload }
   | { event: 'ping'; payload?: unknown }
 
-// —— Server → Client events & payloads ———
+//   Server → Client events & payloads  - 
 
 export const WS_SERVER_EVENT = {
   CHAT_LIST: 'chat_list',
@@ -79,6 +79,7 @@ export const WS_SERVER_EVENT = {
   HISTORY: 'history',
   TEXT_CHUNK: 'text_chunk',
   DONE: 'done',
+  AGENT_STEP: 'agent_step',
   TOOL_START: 'tool_start',
   TOOL_RESULT: 'tool_result',
   ERROR: 'error',
@@ -112,6 +113,7 @@ export type HistoryMessage = {
 export type HistoryPayload = { messages: HistoryMessage[] }
 export type TextChunkPayload = { text: string }
 export type DonePayload = { tasks_completed?: number }
+export type AgentStepPayload = { agent: string; task: string }
 export type ToolStartPayload = {
   tool_name: string
   input?: string

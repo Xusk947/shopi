@@ -248,7 +248,7 @@ func (s *Service) ListUserShops(ctx context.Context) (*ListUserShopsResponse, er
 	return &ListUserShopsResponse{Shops: shops}, nil
 }
 
-// ThemeRenderErrorResponse — последняя ошибка рендера темы (для передачи в ИИ).
+// ThemeRenderErrorResponse is the last theme render/preview error (used by the design assistant).
 type ThemeRenderErrorResponse struct {
 	Message *string `json:"message,omitempty"`
 }
@@ -282,7 +282,7 @@ func (s *Service) ReportThemeRenderError(ctx context.Context, shopID string, par
 	return nil
 }
 
-// ReportThemeRenderErrorParams — body for reporting a theme render error.
+// ReportThemeRenderErrorParams -  body for reporting a theme render error.
 type ReportThemeRenderErrorParams struct {
 	Message string `json:"message"`
 }

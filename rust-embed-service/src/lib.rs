@@ -30,7 +30,7 @@ pub struct PreprocessSteps {
     pub original: image::RgbImage,
     /// After resize (shortest side = 224).
     pub resized: image::RgbImage,
-    /// Center crop 224×224 (before normalize) — именно это затем нормализуется в tensor.
+    /// Center crop 224×224 (before normalize) -  именно это затем нормализуется в tensor.
     pub crop_224: image::RgbImage,
 }
 
@@ -400,3 +400,6 @@ impl MultimodalEmbedder {
         &self.device
     }
 }
+
+#[cfg(test)]
+mod tests;

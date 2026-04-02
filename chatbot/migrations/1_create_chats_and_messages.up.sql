@@ -2,7 +2,7 @@ CREATE TABLE chats (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id TEXT NOT NULL,
     shop_id TEXT NOT NULL,
-    title TEXT NOT NULL DEFAULT 'Новый чат',
+    title TEXT NOT NULL DEFAULT 'New chat',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );

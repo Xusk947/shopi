@@ -130,7 +130,7 @@ export function MdxRadiusEditor ({ mdxBody, onSave, onLivePreview, saving }: Pro
   const overridesRef = useRef(overrides)
   overridesRef.current = overrides
 
-  // Debounce timer — only one DB write fires after user stops clicking
+  // Debounce timer -  only one DB write fires after user stops clicking
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   if (entries.length === 0) {

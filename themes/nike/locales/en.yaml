@@ -11,6 +11,12 @@ shop:
   view: "View"
   noImage: "?"
 
+landing:
+  tagline: "Welcome to our store. Find what you need."
+  viewProducts: "View products"
+  aboutTitle: "About us"
+  aboutText: "We are a team creating quality products for our customers."
+
 gallery:
   photo: "Photo"
 
@@ -27,3 +33,4 @@ cart:
   link: "Cart"
   lineTotal: "Subtotal"
   product: "Product"
+  remove: "Remove"

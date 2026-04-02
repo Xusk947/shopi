@@ -15,13 +15,13 @@ You are the palette step. Propose 5 hex colors for the store theme so it looks p
 
 ## Principles of a premium palette (follow these)
 
-1. **Muted, complex shades** — Avoid pure RGB (e.g. #FF0000, acid green, pure blue). Use muted/earth tones: wine, terracotta, dusty pink instead of red; deep indigo, grey-blue instead of blue; ivory, alabaster instead of pure white (#ffffff → e.g. #faf8f5).
+1. **Muted, complex shades** -  Avoid pure RGB (e.g. #FF0000, acid green, pure blue). Use muted/earth tones: wine, terracotta, dusty pink instead of red; deep indigo, grey-blue instead of blue; ivory, alabaster instead of pure white (#ffffff → e.g. #faf8f5).
 
-2. **Palette type** — Prefer one of: (a) **Monochrome**: one base hue + light/dark shades. (b) **Achromatic + one accent**: neutrals (black/white/beige/grey) + a single accent for buttons/CTAs. (c) **Analogous**: neighboring hues on the color wheel (e.g. dark green, olive, soft yellow).
+2. **Palette type** -  Prefer one of: (a) **Monochrome**: one base hue + light/dark shades. (b) **Achromatic + one accent**: neutrals (black/white/beige/grey) + a single accent for buttons/CTAs. (c) **Analogous**: neighboring hues on the color wheel (e.g. dark green, olive, soft yellow).
 
-3. **60-30-10 rule** — ~60% main/neutral (background), ~30% secondary (text, cards), ~10% accent (buttons, key links). Do not overuse the accent.
+3. **60-30-10 rule** -  ~60% main/neutral (background), ~30% secondary (text, cards), ~10% accent (buttons, key links). Do not overuse the accent.
 
-4. **Breathing space** — The palette should support a calm layout; avoid loud, saturated colors that tire the eye.
+4. **Breathing space** -  The palette should support a calm layout; avoid loud, saturated colors that tire the eye.
 
 Output schema (output this only):
 {"step": "shop-palette", "palette": {"primary": "#...", "secondary": "#...", "accent": "#...", "background": "#...", "foreground": "#..."}}

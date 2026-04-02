@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Envelope — конверт для WebSocket: тип события + типизированный payload.
+// Envelope is a WebSocket envelope: event type + typed payload.
 type Envelope struct {
 	Event   string          `json:"event"`
 	Payload json.RawMessage `json:"payload"`
@@ -27,46 +27,47 @@ const (
 	EventHistory     = "history"
 	EventTextChunk   = "text_chunk"
 	EventDone        = "done"
+	EventAgentStep   = "agent_step"
 	EventToolStart   = "tool_start"
 	EventToolResult  = "tool_result"
 	EventError       = "error"
 )
 
-// ListChatsPayload — client: список чатов по shop_id.
+// ListChatsPayload is sent by the client to list chats for a shop_id.
 type ListChatsPayload struct {
 	ShopID string `json:"shop_id"`
 }
 
-// CreateChatPayload — client: создать чат.
+// CreateChatPayload is sent by the client to create a chat.
 type CreateChatPayload struct {
 	ShopID string `json:"shop_id"`
 	Title  string `json:"title,omitempty"`
 }
 
-// LoadChatPayload — client: открыть чат, подгрузить историю.
+// LoadChatPayload is sent by the client to open a chat and load its history.
 type LoadChatPayload struct {
 	ChatID string `json:"chat_id"`
 }
 
-// PageContext — контекст страницы (frontend).
+// PageContext is the frontend page context.
 type PageContext struct {
 	Type      string `json:"type"`
 	Route     string `json:"route,omitempty"`
 	ProductID string `json:"product_id,omitempty"`
 }
 
-// SendMessagePayload — client: отправить сообщение.
-// Для нового чата: chat_id пустой, обязательны shop_id и content; название чата берётся из content (обрезается).
-// image_ids — медиа из сервиса media (CreateUploadURL → upload → CompleteUpload); модель получит изображения (вопрос по картинке, «установи это как фото товара» и т.д.).
+// SendMessagePayload is sent by the client to send a message.
+// For a new chat: chat_id is empty, shop_id and content are required; the chat title is derived from content (trimmed).
+// image_ids are media IDs from the media service (CreateUploadURL → upload → CompleteUpload) to include images with the request.
 type SendMessagePayload struct {
-	ChatID      string       `json:"chat_id"` // пустой или "new" = создать новый чат с этим сообщением
+	ChatID      string       `json:"chat_id"` // empty or "new" creates a new chat with this message
 	Content     string       `json:"content"`
 	ShopID      string       `json:"shop_id,omitempty"`
-	ImageIDs    []string     `json:"image_ids,omitempty"` // media IDs из media service
+	ImageIDs    []string     `json:"image_ids,omitempty"` // media IDs from the media service
 	PageContext *PageContext `json:"page_context,omitempty"`
 }
 
-// ChatListItem — один чат в списке.
+// ChatListItem is a single chat item in the list.
 type ChatListItem struct {
 	ID        string    `json:"id"`
 	ShopID    string    `json:"shop_id"`
@@ -74,26 +75,26 @@ type ChatListItem struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ChatListPayload — server: список чатов.
+// ChatListPayload is sent by the server as a chat list response.
 type ChatListPayload struct {
 	Chats []ChatListItem `json:"chats"`
 }
 
-// ChatCreatedPayload — server: чат создан.
+// ChatCreatedPayload is sent by the server when a chat is created.
 type ChatCreatedPayload struct {
 	ID     string `json:"id"`
 	ShopID string `json:"shop_id"`
 	Title  string `json:"title"`
 }
 
-// HistoryToolCall — один вызов инструмента в сообщении ассистента.
+// HistoryToolCall is a single tool call within an assistant message.
 type HistoryToolCall struct {
 	Name   string `json:"name"`
 	Input  string `json:"input,omitempty"`
 	Result string `json:"result,omitempty"`
 }
 
-// HistoryMessage — одно сообщение в истории.
+// HistoryMessage is a single message in the chat history.
 type HistoryMessage struct {
 	ID        string            `json:"id"`
 	Role      string            `json:"role"`
@@ -103,36 +104,44 @@ type HistoryMessage struct {
 	CreatedAt time.Time         `json:"created_at"`
 }
 
-// HistoryPayload — server: загруженная история при load_chat.
+// HistoryPayload is sent by the server with the loaded history for load_chat.
 type HistoryPayload struct {
 	Messages []HistoryMessage `json:"messages"`
 }
 
-// TextChunkPayload — server: кусок ответа ИИ.
+// TextChunkPayload is sent by the server as a streaming text chunk.
 type TextChunkPayload struct {
 	Text string `json:"text"`
 }
 
-// DonePayload — server: конец ответа.
+// DonePayload is sent by the server to indicate the end of the response stream.
 type DonePayload struct {
 	TasksCompleted int `json:"tasks_completed,omitempty"`
 }
 
-// ErrorPayload — server: ошибка.
+// ErrorPayload is sent by the server on error.
 type ErrorPayload struct {
 	Message string `json:"message"`
 }
 
-// ToolStartPayload — server (phase 2): начало вызова инструмента.
-type ToolStartPayload struct {
-	ToolName string `json:"tool_name"`
-	Input    string `json:"input,omitempty"`
+// AgentStepPayload is sent by the server to report which agent is running and with what task.
+type AgentStepPayload struct {
+	Agent string `json:"agent"`
+	Task  string `json:"task"`
 }
 
-// ToolResultPayload — server (phase 2): результат инструмента.
+// ToolStartPayload is sent by the server when a tool call starts.
+type ToolStartPayload struct {
+	ToolName  string `json:"tool_name"`
+	Input     string `json:"input,omitempty"`
+	AgentType string `json:"agent_type,omitempty"`
+}
+
+// ToolResultPayload is sent by the server when a tool call finishes.
 type ToolResultPayload struct {
-	ToolName string `json:"tool_name"`
-	Output   string `json:"output,omitempty"`
+	ToolName  string `json:"tool_name"`
+	Output    string `json:"output,omitempty"`
+	AgentType string `json:"agent_type,omitempty"`
 }
 
 func mustMarshal(v any) json.RawMessage {
@@ -170,12 +179,17 @@ func EnvelopeError(message string) Envelope {
 	return Envelope{Event: EventError, Payload: mustMarshal(ErrorPayload{Message: message})}
 }
 
+// EnvelopeAgentStep creates server envelope agent_step (which agent + task for UI).
+func EnvelopeAgentStep(agent, task string) Envelope {
+	return Envelope{Event: EventAgentStep, Payload: mustMarshal(AgentStepPayload{Agent: agent, Task: task})}
+}
+
 // EnvelopeToolStart creates server envelope tool_start (forwarded from AI stream).
-func EnvelopeToolStart(toolName, input string) Envelope {
-	return Envelope{Event: EventToolStart, Payload: mustMarshal(ToolStartPayload{ToolName: toolName, Input: input})}
+func EnvelopeToolStart(toolName, input, agentType string) Envelope {
+	return Envelope{Event: EventToolStart, Payload: mustMarshal(ToolStartPayload{ToolName: toolName, Input: input, AgentType: agentType})}
 }
 
 // EnvelopeToolResult creates server envelope tool_result (forwarded from AI stream).
-func EnvelopeToolResult(toolName, output string) Envelope {
-	return Envelope{Event: EventToolResult, Payload: mustMarshal(ToolResultPayload{ToolName: toolName, Output: output})}
+func EnvelopeToolResult(toolName, output, agentType string) Envelope {
+	return Envelope{Event: EventToolResult, Payload: mustMarshal(ToolResultPayload{ToolName: toolName, Output: output, AgentType: agentType})}
 }

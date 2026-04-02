@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl"
 import type { shops } from "@/lib/client"
 import { cn } from "@/lib/utils"
 import { TeamSwitcher } from "./team-switcher"
-import { useShopData } from "@/hooks/use-shop-data"
+import { useShopData } from "@/lib/shop-data-context"
 
 type Shop = shops.Shop
 

@@ -18,7 +18,7 @@ export type CartItem = {
   variantTitle: string
   price: number
   quantity: number
-  /** URL первого изображения товара (для превью в корзине). */
+  /** URL of the first product image (used for cart preview). */
   imageUrl?: string
 }
 
@@ -109,7 +109,7 @@ export function removeItem (productId: string, variantId: string) {
   setCart(getCart().filter((i) => !(sameId(i.productId, productId) && sameId(i.variantId, variantId))))
 }
 
-/** Удаление по индексу (надёжно при любых id). */
+/** Removal by index (reliable regardless of IDs). */
 export function removeItemAt (index: number) {
   const cart = getCart()
   if (index < 0 || index >= cart.length) return

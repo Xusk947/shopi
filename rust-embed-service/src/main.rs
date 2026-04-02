@@ -155,8 +155,8 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&addr).await?;
 
     println!("🚀 Embedder service on http://{}", addr);
-    println!("   POST /embed — texts + images → 768-d vectors (same space)");
-    println!("   GET  /health — health check");
+    println!("   POST /embed -  texts + images → 768-d vectors (same space)");
+    println!("   GET  /health -  health check");
 
     axum::serve(listener, app).await?;
     Ok(())

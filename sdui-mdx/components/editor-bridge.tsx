@@ -35,10 +35,10 @@ const LABEL_STYLE = `
  */
 function getEffectiveBoundingRect (el: Element): DOMRect | null {
   const rect = el.getBoundingClientRect()
-  // Element has a real layout box — use it directly (already viewport-relative)
+  // Element has a real layout box -  use it directly (already viewport-relative)
   if (rect.width > 0 || rect.height > 0) return rect
 
-  // display: contents — compute union of all descendant rects (also viewport-relative)
+  // display: contents -  compute union of all descendant rects (also viewport-relative)
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -55,7 +55,7 @@ function getEffectiveBoundingRect (el: Element): DOMRect | null {
   }
 
   if (minX === Infinity) return null
-  // Do NOT add scrollX/Y — getBoundingClientRect() is already viewport-relative
+  // Do NOT add scrollX/Y -  getBoundingClientRect() is already viewport-relative
   return new DOMRect(minX, minY, maxX - minX, maxY - minY)
 }
 
@@ -142,7 +142,7 @@ export function EditorBridge () {
         const url = new URL(href, window.location.href)
         // Only same-origin links
         if (url.origin !== window.location.origin) return
-        // Already has the param — don't loop
+        // Already has the param -  don't loop
         if (url.searchParams.get('theme_editor') === '1') return
         url.searchParams.set('theme_editor', '1')
         e.preventDefault()

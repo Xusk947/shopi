@@ -10,14 +10,14 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 )
 
-// ListProductsInput — вход для list_products. shop_id из контекста, если не передан.
+// ListProductsInput is the input for list_products. shop_id is taken from context if omitted.
 type ListProductsInput struct {
 	ShopID string `json:"shop_id,omitempty" jsonschema_description:"Shop ID (optional; from chat context if omitted)"`
 	Status string `json:"status,omitempty" jsonschema_description:"Filter: draft, active, archived, or empty for all"`
 	Limit  int    `json:"limit,omitempty" jsonschema_description:"Max products to return (default 50, max 100)"`
 }
 
-// CreateProductInput — вход для create_product. shop_id из контекста. Обязателен только title; price убран из дефолта.
+// CreateProductInput is the input for create_product. shop_id is taken from context. Only title is required.
 type CreateProductInput struct {
 	Title       string    `json:"title" jsonschema_description:"Product title (required)"`
 	Description *string   `json:"description,omitempty" jsonschema_description:"Product description"`
@@ -27,7 +27,7 @@ type CreateProductInput struct {
 	ImageIDs    *[]string `json:"image_ids,omitempty" jsonschema_description:"Media IDs for main product images"`
 }
 
-// UpdateProductInput — вход для update_product.
+// UpdateProductInput is the input for update_product.
 type UpdateProductInput struct {
 	ProductID   string   `json:"product_id" jsonschema_description:"ID of the product to update (required)"`
 	Title       *string  `json:"title,omitempty" jsonschema_description:"New title"`
@@ -39,21 +39,21 @@ type UpdateProductInput struct {
 	ImageIDs    []string `json:"image_ids,omitempty" jsonschema_description:"New list of media IDs for product images"`
 }
 
-// CreateProductOptionValue — одно значение опции (например Color: Зелёный) с опциональными картинками на значение.
+// CreateProductOptionValue is a single option value (e.g. Color: Green) with optional images per value.
 type CreateProductOptionValue struct {
-	Value    string    `json:"value" jsonschema_description:"Display value (e.g. Зелёный, Красный, S, M)"`
+	Value    string    `json:"value" jsonschema_description:"Display value (e.g. Green, Red, S, M)"`
 	ImageIDs *[]string `json:"image_ids,omitempty" jsonschema_description:"Media IDs for this option value (e.g. one image per color)"`
 }
 
-// CreateProductOptionInput — вход для create_product_option (опция типа Цвет/Размер с значениями и картинками).
+// CreateProductOptionInput is the input for create_product_option (an option like Color/Size with values and images).
 type CreateProductOptionInput struct {
-	ProductID string                    `json:"product_id" jsonschema_description:"Product ID (required)"`
-	Name      string                    `json:"name" jsonschema_description:"Option name (e.g. Color, Size)"`
-	Position  int                       `json:"position" jsonschema_description:"Display order (0, 1, ...)"`
+	ProductID string                     `json:"product_id" jsonschema_description:"Product ID (required)"`
+	Name      string                     `json:"name" jsonschema_description:"Option name (e.g. Color, Size)"`
+	Position  int                        `json:"position" jsonschema_description:"Display order (0, 1, ...)"`
 	Values    []CreateProductOptionValue `json:"values" jsonschema_description:"List of values; each can have image_ids (e.g. green/red with different images)"`
 }
 
-// CreateProductVariantInput — вход для create_product_variant (вариант с ценой и/или привязкой к опциям и своими картинками).
+// CreateProductVariantInput is the input for create_product_variant (variant with price and/or option bindings and its own images).
 type CreateProductVariantInput struct {
 	ProductID      string    `json:"product_id" jsonschema_description:"Product ID (required)"`
 	Title          string    `json:"title" jsonschema_description:"Variant title (e.g. Default, or Green, or Size S)"`
@@ -62,7 +62,7 @@ type CreateProductVariantInput struct {
 	ImageIDs       *[]string `json:"image_ids,omitempty" jsonschema_description:"Media IDs for this variant (e.g. user-attached image per color)"`
 }
 
-// UpdateProductVariantInput — вход для update_product_variant.
+// UpdateProductVariantInput is the input for update_product_variant.
 type UpdateProductVariantInput struct {
 	VariantID         string   `json:"variant_id" jsonschema_description:"Variant ID (required)"`
 	Title             *string  `json:"title,omitempty" jsonschema_description:"New title"`
@@ -70,7 +70,7 @@ type UpdateProductVariantInput struct {
 	InventoryQuantity *int     `json:"inventory_quantity,omitempty" jsonschema_description:"Stock quantity"`
 }
 
-// unmarshalToolInput конвертирует input от Genkit (map[string]any или struct) в целевую структуру.
+// unmarshalToolInput converts Genkit tool input (map[string]any or struct) into the target struct.
 func unmarshalToolInput(in any, target any) error {
 	b, err := json.Marshal(in)
 	if err != nil {
@@ -79,7 +79,7 @@ func unmarshalToolInput(in any, target any) error {
 	return json.Unmarshal(b, target)
 }
 
-// createProductInputSchema — только title обязателен; остальные поля опциональны (Genkit infer помечает их required).
+// createProductInputSchema ensures only title is required; other fields are optional.
 var createProductInputSchema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
@@ -141,7 +141,7 @@ func registerProductTools(g *genkit.Genkit) []ai.ToolRef {
 	)
 
 	createProduct := genkit.DefineTool(g, "create_product",
-		"Creates a new product in the shop. Requires shop context. Input: title (required); optional description, tags, product_type, vendor, image_ids. Does NOT set price — add variants with create_product_variant (and options with create_product_option for colors/sizes).",
+		"Creates a new product in the shop. Requires shop context. Input: title (required); optional description, tags, product_type, vendor, image_ids. Does NOT set price -  add variants with create_product_variant (and options with create_product_option for colors/sizes).",
 		func(tc *ai.ToolContext, in any) (string, error) {
 			inputStr, _ := json.Marshal(in)
 			core.NotifyToolStart(tc.Context, "create_product", string(inputStr))
@@ -169,12 +169,12 @@ func registerProductTools(g *genkit.Genkit) []ai.ToolRef {
 			}
 			params := &products.CreateProductParams{
 				ShopID:      shopID,
-				Title:      input.Title,
+				Title:       input.Title,
 				Description: input.Description,
-				Vendor:     input.Vendor,
+				Vendor:      input.Vendor,
 				ProductType: input.ProductType,
-				Tags:       tags,
-				ImageIDs:   imageIDs,
+				Tags:        tags,
+				ImageIDs:    imageIDs,
 			}
 			resp, err := products.CreateProduct(tc.Context, params)
 			if err != nil {

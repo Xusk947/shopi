@@ -31,8 +31,8 @@ var secrets struct {
 	EmbedderURL  string // Optional. Base URL of rust-embed-service (e.g. http://localhost:8080). Else use env EMBEDDER_URL.
 }
 
-// GeminiAPIKey возвращает ключ: сначала секрет Encore, иначе GEMINI_API_KEY / GOOGLE_API_KEY из env.
-// Одна точка получения ключа для сервиса и тестов.
+// GeminiAPIKey returns the API key: Encore secret first, otherwise GEMINI_API_KEY / GOOGLE_API_KEY from env.
+// Single source of truth for the service and tests.
 func GeminiAPIKey() string {
 	if secrets.GeminiAPIKey != "" {
 		return secrets.GeminiAPIKey
@@ -43,12 +43,21 @@ func GeminiAPIKey() string {
 	return os.Getenv("GOOGLE_API_KEY")
 }
 
-// BuildOrchestratorFlow — фабрика флоу оркестратора (Genkit, роутер, агенты). Используется сервисом и тестами.
-// При пустом apiKey возвращает (nil, nil).
+// BuildOrchestratorFlow is kept for backward compatibility with older code paths.
 func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.OrchestratorFlow, error) {
-	if apiKey == "" {
-		return nil, nil
+	// This function is no longer solely responsible for Genkit init.
+	// It's effectively merged into initService.
+	// We keep it as a placeholder for original design if needed, but it should be empty or removed.
+	return nil, fmt.Errorf("BuildOrchestratorFlow is deprecated; Genkit init and flow definitions moved to initService")
+}
+
+func initService() (*Service, error) {
+	if secrets.EmbedderURL != "" {
+		os.Setenv("EMBEDDER_URL", secrets.EmbedderURL)
 	}
+	ctx := context.Background()
+
+	// Determine prompt root as in BuildOrchestratorFlow
 	var promptRoot string
 	if _, filename, _, ok := runtime.Caller(0); ok {
 		if d := filepath.Dir(filename); d != "" {
@@ -66,13 +75,18 @@ func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.Orchestrat
 		}
 	}
 	if promptRoot == "" {
-		promptRoot = "ai"
+		promptRoot = "ai" // Fallback if no specific root found
 	}
+
+	// Initialize Genkit here to make the *genkit.Genkit instance available for evaluators
 	g := genkit.Init(ctx,
-		genkit.WithPlugins(&googlegenai.GoogleAI{APIKey: apiKey}),
+		genkit.WithPlugins(&googlegenai.GoogleAI{APIKey: GeminiAPIKey()}),
 		genkit.WithDefaultModel("googleai/gemini-2.5-flash"),
 		genkit.WithPromptFS(os.DirFS(promptRoot)),
 	)
+
+	// Now build the orchestrator flow using the initialized Genkit instance
+	// This part is adapted from the original BuildOrchestratorFlow logic
 	registerNomicEmbedder(g)
 	agentTools := tools.RegisterAll(g)
 
@@ -87,6 +101,7 @@ func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.Orchestrat
 		"general": ragRunner,
 	}
 	router := &flows.GenkitRouter{G: g}
+
 	createShopDeps := flows.CreateShopDeps{
 		G:             g,
 		AnalyzeIntent: flows.DefineAnalyzeIntentFlow(g),
@@ -96,22 +111,21 @@ func BuildOrchestratorFlow(ctx context.Context, apiKey string) (flows.Orchestrat
 		FirstProduct:  flows.DefineFirstProductFlow(g),
 	}
 	createShopFlow = flows.DefineCreateShopFlow(createShopDeps)
-	return flows.DefineOrchestratorFlow(g, router, runners, ragRunner), nil
-}
+	orchestratorFlow = flows.DefineOrchestratorFlow(g, router, runners, ragRunner)
 
-func initService() (*Service, error) {
-	if secrets.EmbedderURL != "" {
-		os.Setenv("EMBEDDER_URL", secrets.EmbedderURL)
-	}
-	ctx := context.Background()
-	orchestratorFlow, _ = BuildOrchestratorFlow(ctx, GeminiAPIKey())
+	// Dedicated flow used to evaluate the router prompt.
+	genkit.DefineFlow(g, "routerEvalFlow", func(ctx context.Context, input flows.RouterInput) (*core.RoutingResult, error) {
+		return router.Route(ctx, input.Query)
+	})
+
 	return &Service{}, nil
 }
 
 //encore:service
 type Service struct{}
 
-// GenkitGetActiveRuntimes — заглушка для Genkit Developer UI: опрос /api/getActiveRuntimes при genkit start. Возвращает пустой список, чтобы не засорять лог 404.
+// GenkitGetActiveRuntimes is a stub endpoint for the Genkit Developer UI.
+// It answers /api/getActiveRuntimes with an empty list to avoid noisy 404 logs during `genkit start`.
 //
 //encore:api public raw method=GET path=/api/getActiveRuntimes
 func GenkitGetActiveRuntimes(w http.ResponseWriter, r *http.Request) {
@@ -120,7 +134,7 @@ func GenkitGetActiveRuntimes(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("[]"))
 }
 
-// StreamChat — raw SSE endpoint для стриминга ответов ИИ.
+// StreamChat is a raw SSE endpoint for streaming model responses.
 //
 //encore:api public raw path=/ai/chat/stream
 func StreamChat(w http.ResponseWriter, r *http.Request) {
@@ -175,7 +189,7 @@ func StreamChat(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 }
 
-// StreamChatInternalBody — тело POST для internal stream (query, shop_id, history, image_ids).
+// StreamChatInternalBody is the POST body for the internal stream endpoint (query, shop_id, history, image_ids).
 type StreamChatInternalBody struct {
 	Query       string            `json:"query"`
 	ShopID      string            `json:"shop_id,omitempty"`
@@ -184,8 +198,8 @@ type StreamChatInternalBody struct {
 	PageContext *core.PageContext `json:"page_context,omitempty"`
 }
 
-// StreamChatInternal — raw SSE endpoint для вызова из chatbot. POST с JSON телом, ответ SSE.
-// Вызывается только chatbot-сервисом по внутреннему URL; в проде при необходимости защитить секретом или сетевым доступом.
+// StreamChatInternal is a raw SSE endpoint used by the chatbot service.
+// It expects a JSON POST body and returns an SSE stream. In production, restrict it as needed (network policy or shared secret).
 //
 //encore:api public raw method=POST path=/internal/chat/stream
 func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
@@ -244,9 +258,10 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 			ctx = tools.WithShopID(ctx, req.ShopID)
 		}
 	}
-	// Sink for tool_start/tool_result so chatbot can forward them to the client
+	// Sink for tool_start/tool_result and agent_step so chatbot can forward them to the client
 	sink := &streamToolSink{w: w, flusher: flusher}
 	ctx = core.WithToolSink(ctx, sink)
+	ctx = core.WithAgentStepSink(ctx, sink)
 	// Run the flow with a context that is not canceled when the HTTP request is (e.g. client
 	// disconnect or server read timeout). Otherwise tool calls like create_product_variant get
 	// "context canceled" and the response is cut off.
@@ -286,14 +301,14 @@ func StreamChatInternal(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 }
 
-// StreamCreateShopBody — body for POST /ai/create-shop/stream (create shop via chat; no shop_id yet).
+// StreamCreateShopBody -  body for POST /ai/create-shop/stream (create shop via chat; no shop_id yet).
 type StreamCreateShopBody struct {
 	Query    string     `json:"query"`
 	History  []ChatTurn `json:"history,omitempty"`
 	ImageIDs []string   `json:"image_ids,omitempty"`
 }
 
-// StreamCreateShop — SSE endpoint for the create-shop chat. User describes the shop (and can attach images); AI assists and will create the shop once tools are wired.
+// StreamCreateShop -  SSE endpoint for the create-shop chat. User describes the shop (and can attach images); AI assists and will create the shop once tools are wired.
 //
 //encore:api public raw method=POST path=/ai/create-shop/stream
 func StreamCreateShop(w http.ResponseWriter, r *http.Request) {
@@ -381,14 +396,26 @@ func jsonEscape(s string) string {
 	return string(b)
 }
 
-// streamToolSink implements core.ToolEventSink and writes tool_start/tool_result SSE events.
+// streamToolSink implements core.ToolEventSink and core.AgentStepSink for SSE.
 type streamToolSink struct {
 	w       http.ResponseWriter
 	flusher http.Flusher
 }
 
-func (s *streamToolSink) ToolStart(name, input string) {
-	payload := map[string]string{"tool_name": name, "input": input}
+func (s *streamToolSink) AgentStep(agent, task string) {
+	payload := map[string]string{"agent": agent, "task": task}
+	b, _ := json.Marshal(payload)
+	fmt.Fprintf(s.w, "event: agent_step\ndata: %s\n\n", b)
+	if s.flusher != nil {
+		s.flusher.Flush()
+	}
+}
+
+func (s *streamToolSink) ToolStart(ctx context.Context, name, input string) {
+	payload := map[string]interface{}{"tool_name": name, "input": input}
+	if agent := core.GetCurrentAgent(ctx); agent != "" {
+		payload["agent_type"] = agent
+	}
 	b, _ := json.Marshal(payload)
 	fmt.Fprintf(s.w, "event: tool_start\ndata: %s\n\n", b)
 	if s.flusher != nil {
@@ -396,8 +423,11 @@ func (s *streamToolSink) ToolStart(name, input string) {
 	}
 }
 
-func (s *streamToolSink) ToolResult(name, output string) {
+func (s *streamToolSink) ToolResult(ctx context.Context, name, output string) {
 	payload := map[string]string{"tool_name": name, "output": output}
+	if agent := core.GetCurrentAgent(ctx); agent != "" {
+		payload["agent_type"] = agent
+	}
 	b, _ := json.Marshal(payload)
 	fmt.Fprintf(s.w, "event: tool_result\ndata: %s\n\n", b)
 	if s.flusher != nil {
@@ -407,10 +437,10 @@ func (s *streamToolSink) ToolResult(name, output string) {
 
 const maxChatImagesPerMessage = 10
 
-// maxBase64Bytes — лимит размера base64, чтобы не передавать в модель слишком большие данные.
+// maxBase64Bytes limits the base64 payload size to avoid sending overly large data to the model.
 const maxBase64Bytes = 6 * 1024 * 1024 // ~6MB base64
 
-// resolveImageParts по image_ids загружает байты через media.GetImageBytes и возвращает ImagePart для инлайна в LLM (как в .ai_old_temp).
+// resolveImageParts loads image bytes via media.GetImageBytes and returns ImageParts for inline model input.
 func resolveImageParts(ctx context.Context, imageIDs []string) []flows.ImagePart {
 	if len(imageIDs) == 0 {
 		return nil

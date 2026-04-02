@@ -175,13 +175,15 @@ export namespace ai {
             this.baseClient = baseClient
             this.ChatWS = this.ChatWS.bind(this)
             this.Embed = this.Embed.bind(this)
+            this.GenkitGetActiveRuntimes = this.GenkitGetActiveRuntimes.bind(this)
             this.RAGRetrieve = this.RAGRetrieve.bind(this)
             this.StreamChat = this.StreamChat.bind(this)
             this.StreamChatInternal = this.StreamChatInternal.bind(this)
+            this.StreamCreateShop = this.StreamCreateShop.bind(this)
         }
 
         /**
-         * ChatWS — WebSocket для чата с ИИ. Общение через конверт: { "event": "...", "payload": { ... } }.
+         * ChatWS -  WebSocket для чата с ИИ. Общение через конверт: { "event": "...", "payload": { ... } }.
          * 
          * Клиент отправляет: event "chat", payload { "query": "...", "shop_id": "...", "history": [...] }.
          * Сервер отвечает: event "text_chunk" (payload.text), затем "done" (payload.tasks_completed) или "error" (payload.message).
@@ -200,6 +202,13 @@ export namespace ai {
         }
 
         /**
+         * GenkitGetActiveRuntimes -  заглушка для Genkit Developer UI: опрос /api/getActiveRuntimes при genkit start. Возвращает пустой список, чтобы не засорять лог 404.
+         */
+        public async GenkitGetActiveRuntimes(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/api/getActiveRuntimes`, body, options)
+        }
+
+        /**
          * RAGRetrieve embeds the query and returns similar chunks from the RAG database.
          */
         public async RAGRetrieve(params: RAGRetrieveParams): Promise<RAGRetrieveResponse> {
@@ -209,14 +218,14 @@ export namespace ai {
         }
 
         /**
-         * StreamChat — raw SSE endpoint для стриминга ответов ИИ.
+         * StreamChat -  raw SSE endpoint для стриминга ответов ИИ.
          */
         public async StreamChat(method: string, body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/ai/chat/stream`, body, options)
         }
 
         /**
-         * StreamChatInternal — raw SSE endpoint для вызова из chatbot. POST с JSON телом, ответ SSE.
+         * StreamChatInternal -  raw SSE endpoint для вызова из chatbot. POST с JSON телом, ответ SSE.
          * Вызывается только chatbot-сервисом по внутреннему URL; в проде при необходимости защитить секретом или сетевым доступом.
          */
         public async StreamChatInternal(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
@@ -224,7 +233,7 @@ export namespace ai {
         }
 
         /**
-         * StreamCreateShop — SSE endpoint for create-shop chat. POST with { query, history?, image_ids? }; no shop_id.
+         * StreamCreateShop -  SSE endpoint for the create-shop chat. User describes the shop (and can attach images); AI assists and will create the shop once tools are wired.
          */
         public async StreamCreateShop(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/ai/create-shop/stream`, body, options)
@@ -352,7 +361,7 @@ export namespace chatbot {
         }
 
         /**
-         * ChatWS — WebSocket для чата. Клиент уже аутентифицирован (cookie/header). Общение через конверты.
+         * ChatWS -  WebSocket для чата. Клиент уже аутентифицирован (cookie/header). Общение через конверты.
          */
         public async ChatWS(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/chatbot/ws`, body, options)
@@ -580,6 +589,10 @@ export namespace products {
         "product_type": string
         tags: string[]
         "image_ids": string[]
+        /**
+         * draft (default) or active; active makes product visible in store
+         */
+        status: ProductStatus
     }
 
     export interface CreateProductResponse {
@@ -933,12 +946,26 @@ export namespace shops {
         shops: Shop[]
     }
 
-    export interface SetShopThemeParams {
+    /**
+     * RefreshThemeFromDiskParams is the body for RefreshThemeFromDisk.
+     */
+    export interface RefreshThemeFromDiskParams {
         "theme_name": string
     }
 
+    /**
+     * ReportThemeRenderErrorParams -  body for reporting a theme render error.
+     */
     export interface ReportThemeRenderErrorParams {
         message: string
+    }
+
+    export interface ResetShopToThemeParams {
+        "theme_name": string
+    }
+
+    export interface SetShopThemeParams {
+        "theme_name": string
     }
 
     export interface Shop {
@@ -1031,6 +1058,13 @@ export namespace shops {
     }
 
     /**
+     * ThemeRenderErrorResponse -  последняя ошибка рендера темы (для передачи в ИИ).
+     */
+    export interface ThemeRenderErrorResponse {
+        message: string
+    }
+
+    /**
      * ThemeTranslationItem is one key-value for the dashboard.
      */
     export interface ThemeTranslationItem {
@@ -1104,11 +1138,14 @@ export namespace shops {
             this.GetShopTranslations = this.GetShopTranslations.bind(this)
             this.GetTheme = this.GetTheme.bind(this)
             this.GetThemeFull = this.GetThemeFull.bind(this)
+            this.GetThemeRenderError = this.GetThemeRenderError.bind(this)
             this.ImportTheme = this.ImportTheme.bind(this)
             this.ListThemeTranslations = this.ListThemeTranslations.bind(this)
             this.ListThemes = this.ListThemes.bind(this)
             this.ListUserShops = this.ListUserShops.bind(this)
+            this.RefreshThemeFromDisk = this.RefreshThemeFromDisk.bind(this)
             this.ReportThemeRenderError = this.ReportThemeRenderError.bind(this)
+            this.ResetShopToTheme = this.ResetShopToTheme.bind(this)
             this.SetShopTheme = this.SetShopTheme.bind(this)
             this.UpdateShop = this.UpdateShop.bind(this)
             this.UpdateTheme = this.UpdateTheme.bind(this)
@@ -1200,6 +1237,15 @@ export namespace shops {
         }
 
         /**
+         * GetThemeRenderError returns the last theme render error for the shop (if any). Used by the design-theme flow so the AI can fix it.
+         */
+        public async GetThemeRenderError(shopID: string): Promise<ThemeRenderErrorResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/shops/${encodeURIComponent(shopID)}/theme-render-error`)
+            return await resp.json() as ThemeRenderErrorResponse
+        }
+
+        /**
          * ImportTheme creates or replaces a theme by name. Auth required. Used to seed "nike" from MDX files.
          */
         public async ImportTheme(params: ImportThemeParams): Promise<ThemeRecord> {
@@ -1218,7 +1264,7 @@ export namespace shops {
         }
 
         /**
-         * ListThemes returns all theme names.
+         * ListThemes returns template theme names (e.g. "nike"). Per-shop clones (name like "shop-%") are excluded so the theme picker only shows templates.
          */
         public async ListThemes(): Promise<ListThemesResponse> {
             // Now make the actual call to the API
@@ -1236,10 +1282,27 @@ export namespace shops {
         }
 
         /**
-         * ReportThemeRenderError stores the last theme preview error so the design AI can fix it.
+         * RefreshThemeFromDisk re-reads a theme from themes/{theme_name}/ on disk and
+         * overwrites that theme in the DB. Auth required. Returns NotFound if the directory does not exist.
+         */
+        public async RefreshThemeFromDisk(params: RefreshThemeFromDiskParams): Promise<void> {
+            await this.baseClient.callTypedAPI("POST", `/admin/refresh-theme-from-disk`, JSON.stringify(params))
+        }
+
+        /**
+         * ReportThemeRenderError stores the last theme preview/render error for the shop so the design AI can see and fix it. Call from the dashboard when the theme iframe reports an error.
          */
         public async ReportThemeRenderError(shopID: string, params: ReportThemeRenderErrorParams): Promise<void> {
             await this.baseClient.callTypedAPI("POST", `/shops/${encodeURIComponent(shopID)}/theme-render-error`, JSON.stringify(params))
+        }
+
+        /**
+         * ResetShopToTheme overwrites the shop's theme with the given template: refreshes
+         * the template from disk (themes/{targetName}/) when present, then copies its
+         * pages, components and visual settings into the shop's theme. Auth required; caller must own the shop.
+         */
+        public async ResetShopToTheme(shopID: string, params: ResetShopToThemeParams): Promise<void> {
+            await this.baseClient.callTypedAPI("POST", `/shops/${encodeURIComponent(shopID)}/reset-theme`, JSON.stringify(params))
         }
 
         /**

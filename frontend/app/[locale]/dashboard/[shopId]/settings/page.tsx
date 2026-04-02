@@ -9,8 +9,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
-import Client, { Local } from "@/lib/client"
-import { useShopData } from "@/hooks/use-shop-data"
+import { api } from "@/lib/api"
+import { useShopData } from "@/lib/shop-data-context"
 
 export default function ShopSettingsPage() {
     const { data: session, isPending } = authClient.useSession()
@@ -24,10 +24,6 @@ export default function ShopSettingsPage() {
     const [name, setName] = useState("")
     const [description, setDescription] = useState("")
     const [saving, setSaving] = useState(false)
-
-    const encoreClient = new Client(Local, {
-        auth: () => session?.session.token || ""
-    })
 
     useEffect(() => {
         if (!isPending && !session) {
@@ -47,7 +43,7 @@ export default function ShopSettingsPage() {
         if (!shopId) return
         setSaving(true)
         try {
-            await encoreClient.shops.UpdateShop(shopId, {
+            await api.shops.UpdateShop(shopId, {
                 name: name.trim(),
                 description: description.trim(),
                 logo_url: activeShop?.logo_url ?? ""

@@ -15,7 +15,7 @@ import (
 
 	"encore.dev/beta/errs"
 	"encore.dev/storage/objects"
-	"github.com/chai2010/webp"
+	"github.com/deepteams/webp"
 	"github.com/google/uuid"
 	"github.com/nfnt/resize"
 )
@@ -43,7 +43,7 @@ func (s *Service) processAndSaveMedia(ctx context.Context, mediaID, shopID, stor
 		convertedKey := strings.TrimSuffix(storageKey, filepath.Ext(storageKey)) + ".webp"
 
 		var webpBuf bytes.Buffer
-		err = webp.Encode(&webpBuf, img, &webp.Options{Quality: 85})
+		err = webp.Encode(&webpBuf, img, &webp.EncoderOptions{Quality: 85})
 		if err != nil {
 			return nil, errs.WrapCode(err, errs.Internal, "failed to convert to webp")
 		}
@@ -156,7 +156,7 @@ func (s *Service) getOrCreateTransformedCacheKey(ctx context.Context, media *Med
 	}
 
 	var webpBuf bytes.Buffer
-	if err = webp.Encode(&webpBuf, resized, &webp.Options{Quality: 85}); err != nil {
+	if err = webp.Encode(&webpBuf, resized, &webp.EncoderOptions{Quality: 85}); err != nil {
 		return "", errs.WrapCode(err, errs.Internal, "failed to encode transformed image")
 	}
 

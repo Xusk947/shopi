@@ -26,7 +26,7 @@ const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/
 const ROUTE_RE = /^route:\s*["']?([^"'\n]+)["']?\s*$/m
 const DATA_RE = /^data:\s*\[([^\]]*)\]\s*$/m
 
-function parseFrontmatter (raw: string): { route: string; data: string[] } | null {
+export function parseFrontmatter (raw: string): { route: string; data: string[] } | null {
   const match = raw.match(FRONTMATTER_RE)
   if (!match) return null
   const block = match[1]
@@ -40,8 +40,15 @@ function parseFrontmatter (raw: string): { route: string; data: string[] } | nul
   return { route, data }
 }
 
+/** Normalized route for comparisons: leading slash, empty string  "/". */
+export function normalizeRoute (r: string): string {
+  const t = r.trim()
+  if (!t) return '/'
+  return t.startsWith('/') ? t : `/${t}`
+}
+
 /** Match path like "/products/abc-123" against pattern "/products/:id" → { id: "abc-123" } */
-function matchRoute (path: string, pattern: string): Record<string, string> | null {
+export function matchRoute (path: string, pattern: string): Record<string, string> | null {
   const pathSegs = path.split('/').filter(Boolean)
   const patternSegs = pattern.split('/').filter(Boolean)
   if (pathSegs.length !== patternSegs.length) return null
@@ -74,26 +81,30 @@ async function loadPages (shopId: string): Promise<PageConfig[]> {
   const pages: PageConfig[] = []
   for (const p of full.pages) {
     const parsed = parseFrontmatter(p.mdx_body)
-    const route = parsed?.route || p.route
-    const data = parsed?.data ?? ['shop'] // default to shop data if not specified
+    const routeRaw = parsed?.route ?? p.route ?? ''
+    const route = normalizeRoute(routeRaw)
+    const data = (parsed?.data ?? ['shop']) as PageDataKey[]
     pages.push({
       route,
-      data: data as PageDataKey[],
-      filename: p.route // we use route as identifier when fetching body from backend
+      data,
+      filename: route
     })
   }
 
   return pages
 }
 
-/** Количество сегментов в route (для сортировки: сначала более специфичные). */
-function routeSegmentCount (route: string): number {
+/** Number of segments in a route (sorting: more specific routes first). */
+export function routeSegmentCount (route: string): number {
   return route.split('/').filter(Boolean).length
 }
 
+const isDev = process.env.NODE_ENV === 'development'
+
 /**
  * Returns which page to render for the given path and dynamic params.
- * Сначала точное совпадение, затем паттерны — при этом более длинные (специфичные) маршруты проверяются раньше, чтобы /products/:id/v2 не перехватывался маршрутом /products/:id.
+ * Exact match first, then patterns. Longer (more specific) routes are checked first so that
+ * /products/:id/v2 is not matched by /products/:id.
  *
  * Theme is resolved per shop: shopId → active theme (via shops.GetShopThemeFull).
  */
@@ -103,19 +114,26 @@ export async function getPageForPath (shopId: string, path: string): Promise<{
   params: Record<string, string>
 } | null> {
   const pages = await loadPages(shopId)
-  const pathNorm = path === '' ? '/' : path.startsWith('/') ? path : `/${path}`
+  const pathNorm = normalizeRoute(path)
+
+  if (isDev) {
+    console.debug('[mdx-pages] getPageForPath', { shopId, path, pathNorm, pageCount: pages.length, routes: pages.map(p => ({ route: p.route, data: p.data })) })
+  }
 
   // Exact match first
   const exact = pages.find(p => p.route === pathNorm)
   if (exact) return { filename: exact.filename, data: exact.data, params: {} }
 
-  // Pattern match: более специфичные маршруты (больше сегментов) проверяем первыми
+  // Pattern match: check more specific routes (more segments) first.
   const withPatterns = pages.filter(p => p.route.includes(':')).sort((a, b) => routeSegmentCount(b.route) - routeSegmentCount(a.route))
   for (const p of withPatterns) {
     const params = matchRoute(pathNorm, p.route)
     if (params) return { filename: p.filename, data: p.data, params }
   }
 
+  if (isDev) {
+    console.warn('[mdx-pages] No page matched', { shopId, path, pathNorm, availableRoutes: pages.map(p => p.route) })
+  }
   return null
 }
 
@@ -126,9 +144,16 @@ export async function getMdxBody (shopId: string, filename: string): Promise<str
   // When using DB-backed themes we treat filename as the page route and
   // fetch the MDX body from the active theme for this shop.
   const full = await loadThemeForShop(shopId)
-
-  const page = full.pages.find(p => p.route === filename)
-  if (!page) throw new Error(`MDX page not found for route ${filename}`)
+  const filenameNorm = normalizeRoute(filename)
+  const page = full.pages.find(p => normalizeRoute(p.route) === filenameNorm)
+  if (!page) {
+    const available = full.pages.map(p => `${p.route} (raw: ${JSON.stringify(p.route)})`).join(', ')
+    const err = new Error(
+      `[mdx-pages] MDX page not found for route "${filename}" (normalized: "${filenameNorm}"). Available: ${available}.`
+    )
+    if (isDev) console.error('[mdx-pages] getMdxBody failed', { shopId, filename, filenameNorm, availableRoutes: full.pages.map(p => p.route) })
+    throw err
+  }
 
   const stripped = page.mdx_body.replace(FRONTMATTER_RE, '').trimStart()
   return stripped
